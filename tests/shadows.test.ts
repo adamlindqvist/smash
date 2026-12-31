@@ -6,6 +6,7 @@ import { qualityLevels } from '../src/config/quality';
 import { tuning } from '../src/config/tuning';
 import { castSimpleShadow, triangleCount } from '../src/render/geometry';
 import { createLighting } from '../src/render/lighting';
+import { ShadowCulling } from '../src/render/shadowCulling';
 import { planWorld } from '../src/world/plan';
 
 const { fov, near, far } = tuning.camera;
@@ -63,6 +64,46 @@ describe('the shadow area', () => {
       expect(Math.abs(x - x0 - Math.round(x - x0))).toBeLessThan(0.02);
       expect(Math.abs(y - y0 - Math.round(y - y0))).toBeLessThan(0.02);
     }
+  });
+});
+
+describe('leaving out shadows', () => {
+  const { camera, lookFrom } = setUp(1.44), culling = new ShadowCulling(), sun = new THREE.Vector3(...tuning.sun.direction), p = new THREE.Vector3();
+  lookFrom(-1.6, 0.94, -24);
+  culling.look(camera);
+  const seen = (at: THREE.Vector3) => { const s = at.clone().project(camera); return Math.max(Math.abs(s.x), Math.abs(s.y), Math.abs(s.z)) <= 1; };
+  /** Is any of these points in the picture, or any place between them and the ground that they shade? */
+  const visible = (points: THREE.Vector3[]) => points.some((point) => {
+    for (let k = 0; k <= 10; k++) if (seen(p.copy(point).addScaledVector(sun, -(Math.max(point.y, 0) / sun.y) * (k / 10)))) return true;
+    return false;
+  });
+  const places: [number, number][] = [];
+  for (let x = -20; x <= 17; x += 1.5) for (let z = -48; z <= -6; z += 1.5) places.push([x, z]);
+
+  it('never touches a piece whose shadow is in the picture, and spares many others', () => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6)), corners = mesh.geometry.attributes.position!, wrong: string[] = [];
+    let left = 0;
+    for (const [x, z] of places) for (const y of [0.3, 2, 5]) {
+      mesh.position.set(x, y, z);
+      if (culling.showsShadowOf(mesh)) continue;
+      left++;
+      if (visible(Array.from({ length: corners.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(corners, i).add(mesh.position)))) wrong.push(`${x},${y},${z}`);
+    }
+    expect(wrong).toEqual([]);
+    expect(left).toBeGreaterThan(places.length); // of three times as many
+  });
+
+  it('never touches a tree that is in the picture or shades something there', () => {
+    const height = 4, radius = 1.2, wrong: string[] = [];
+    let left = 0;
+    for (const [x, z] of places) {
+      if (culling.matters(x, z, height, radius)) continue;
+      left++;
+      const rim = Array.from({ length: 48 }, (_, i) => new THREE.Vector3(x + Math.cos(i) * radius, (i % 3) * (height / 2), z + Math.sin(i) * radius));
+      if (visible(rim)) wrong.push(`${x},${z}`);
+    }
+    expect(wrong).toEqual([]);
+    expect(left).toBeGreaterThan(places.length / 4);
   });
 });
 

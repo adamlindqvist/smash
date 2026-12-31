@@ -10,6 +10,7 @@ import type { ShadowCulling } from '../render/shadowCulling';
 import { groundHeight } from '../world/layout';
 import type { FragmentPool } from './fragments';
 import type { LooseBricks } from './looseBricks';
+import type { Standing } from './standing';
 import type { DestructibleDef, LaunchDef, PartDef, Spot, StageDef } from './types';
 
 const STEP = tuning.physics.step, PLAYER_ROOM = tuning.player.radius + 0.25;
@@ -18,7 +19,7 @@ const CHAIN_PAUSE = 0.5;
 /** Something damaged and then left alone mends itself after this many seconds, once Buster is this far away. */
 const MEND_AFTER = 14, MEND_DISTANCE = 3;
 
-interface Part { def: PartDef; mesh: THREE.Mesh; attached: boolean }
+interface Part { def: PartDef; mesh: THREE.Mesh; attached: boolean; /** Large enough for its shadow to be missed. */ shades: boolean }
 type State = 'whole' | 'damaged' | 'gone' | 'rebuilding';
 
 export interface Hit {
@@ -51,6 +52,8 @@ export interface DestructionContext {
   bricks: LooseBricks;
   events: Emitter;
   materials: Materials;
+  /** Draws what is left of damaged things. Without it they are drawn part by part. */
+  standing?: Standing;
   /** For keeping two iPads alike: called when something here is hit or begins to be rebuilt, but not when it follows the other iPad. */
   onHit?: (object: Destructible, hit: Hit) => void;
   onRebuild?: (object: Destructible) => void;
@@ -102,6 +105,8 @@ export class Destructible {
   private readonly whole = new THREE.Group();
   private readonly solidMesh: THREE.Mesh;
   private readonly parts: Part[];
+  /** All attached parts in one, while it is damaged. */
+  private joined: THREE.Mesh | null = null;
   private readonly collider: RAPIER_NS.Collider;
   private readonly wobble = { tiltX: 0, tiltZ: 0, leanX: 0, leanZ: 0, leanToX: 0, leanToZ: 0, bounce: 0, time: 10 };
 
@@ -120,8 +125,8 @@ export class Destructible {
         mesh.add(pane);
       }
       // Small loose parts go without a shadow; it would cost as much as that of a whole car.
-      mesh.castShadow = sizeOf(part.geometry) > 1.15;
-      return { def: part, mesh, attached: true };
+      const shades = mesh.castShadow = sizeOf(part.geometry) > 1.15;
+      return { def: part, mesh, attached: true, shades };
     });
     this.radius = Math.hypot(def.size.x, def.size.z) / 2;
     this.reach = Math.hypot(Math.max(def.size.x, def.crown ?? 0) + 0.7, Math.max(def.size.z, def.crown ?? 0) + 0.7) / 2;
@@ -173,6 +178,7 @@ export class Destructible {
   hit(hit: Hit): boolean {
     if (!this.canBeHit || (!hit.remote && (hit.source === 'chain' || hit.source === 'ball') && this.sinceHit < CHAIN_PAUSE)) return false;
     const { stages } = this.def, y = groundHeight(this.spot.x, this.spot.z) + this.def.hitHeight;
+    this.separate();
     this.showParts();
     this.sinceHit = 0;
     let last = false;
@@ -186,7 +192,10 @@ export class Destructible {
       this.timer = this.def.rebuildDelay * random(1, 1.25);
       this.timesDestroyed++;
       this.collider.setEnabled(false);
-    } else this.state = 'damaged';
+    } else {
+      this.state = 'damaged';
+      this.join();
+    }
     this.context.events.emit('impact', {
       point: { x: hit.x, y, z: hit.z }, dirX: hit.dirX, dirZ: hit.dirZ, final: last, source: hit.source, remote: hit.remote, kind: this.def.kind, bits: this.def.bits, radius: this.radius,
     });
@@ -223,6 +232,7 @@ export class Destructible {
     this.restore(spot);
     this.round = round;
     if (stage <= 0) return;
+    this.separate();
     this.showParts();
     this.sinceHit = 0;
     while (this.stage < Math.min(stage, stages.length)) {
@@ -232,7 +242,7 @@ export class Destructible {
       for (const part of this.choose(step, spot.x, this.def.hitHeight, spot.z)) { part.attached = false; part.mesh.removeFromParent(); }
     }
     this.state = this.stage === stages.length ? 'gone' : 'damaged';
-    if (this.state === 'damaged') return;
+    if (this.state === 'damaged') { this.join(); return; }
     this.timer = this.def.rebuildDelay;
     this.collider.setEnabled(false);
   }
@@ -280,10 +290,13 @@ export class Destructible {
     root.position.set(spot.x, groundHeight(spot.x, spot.z), spot.z);
   }
 
-  /** Leaves out all of it when neither it nor its shadow is in the picture. Pieces on the loose keep theirs. */
+  /** Leaves out all of it when neither it nor its shadow is in the picture. In pieces, the shadow of each is left out by itself. */
   cull(culling: ShadowCulling): void {
     const { spot, outline } = this, room = this.state === 'rebuilding' ? 2 : 0.4; // it sways, and pieces drop in from above
     this.root.visible = culling.matters(spot.x, spot.z, outline.height + room, outline.radius + room);
+    if (this.state === 'whole') return;
+    if (this.joined && this.root.visible) this.joined.castShadow = culling.showsShadowOf(this.joined);
+    for (const { mesh, attached, shades } of this.parts) if (shades && mesh.visible && !(attached && (this.joined || !this.root.visible))) mesh.castShadow = culling.showsShadowOf(mesh);
   }
 
   /** Whole and in pieces at the same time, for warming up the graphics; `false` puts it back. */
@@ -412,7 +425,24 @@ export class Destructible {
     });
   }
 
+  /** Draws all that is still attached in one go. The parts stay where they are, unseen, until something happens to them. */
+  private join(): void {
+    const attached = this.parts.filter((p) => p.attached);
+    this.joined = this.context.standing?.take(this.def, attached.map(({ def, mesh, shades }) => ({ name: def.name, geometry: mesh.geometry, shades }))) ?? null;
+    if (!this.joined) return;
+    this.root.add(this.joined);
+    for (const { mesh } of attached) mesh.layers.disableAll(); // a pane of glass on it is still drawn
+  }
+
+  private separate(): void {
+    if (!this.joined) return;
+    this.context.standing!.giveBack(this.def, this.joined);
+    this.joined = null;
+    for (const { mesh } of this.parts) mesh.layers.set(0);
+  }
+
   private collectParts(): void {
+    this.separate();
     for (const part of this.parts) {
       this.context.fragments.reclaim(part.mesh);
       part.mesh.removeFromParent(); // most of the time only the merged mesh is in the scene

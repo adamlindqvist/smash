@@ -15,6 +15,7 @@ import { ChainReactions } from './destruction/chain';
 import { Destructible, type DestructionContext } from './destruction/destructible';
 import { FragmentPool } from './destruction/fragments';
 import { LooseBricks } from './destruction/looseBricks';
+import { Standing } from './destruction/standing';
 import type { ObjectKind } from './destruction/types';
 import { DRAW_ORDER } from './fx/drawOrder';
 import { FxSystem } from './fx/fxSystem';
@@ -75,7 +76,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   addGroundColliders(world);
   const fragments = new FragmentPool(world, events);
   const bricks = new LooseBricks(scene, materials, fragments, placements.flatMap((p) => [...p.def.bits]));
-  const context: DestructionContext = { scene, world, fragments, bricks, events, materials };
+  const standing = new Standing(placements.map((p) => p.def), materials), context: DestructionContext = { scene, world, fragments, bricks, events, materials, standing };
   const objects = placements.map(({ def, spots }) => new Destructible(context, def, spots));
   const fragile = objects.filter((o) => o.def.fragile), chain = new ChainReactions(objects, fragments);
   const trampolines = new Trampolines(scene, world, materials, events, toys.trampolines), balls = toys.balls.map((b) => new Ball(scene, world, materials, events, b, b.colors));
@@ -101,6 +102,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     mesh.frustumCulled = false;
     samples.add(mesh);
   }
+  samples.add(...standing.meshes);
   let freeze = 0, rescues = 0, wasRescued = false;
   camera.snap(player.position);
 
@@ -259,6 +261,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       firstFriend.warm(visible);
       coins.warm(visible);
       for (const mesh of [crabs.mesh, ...trampolines.meshes, ...balls.map((b) => b.mesh)]) { mesh.visible = true; mesh.frustumCulled = !visible; }
+      for (const mesh of standing.meshes) mesh.frustumCulled = !visible;
       if (visible) scene.add(samples); else samples.removeFromParent();
       // One broken object of every kind uploads all the parts; they share their shapes with the others.
       const seen = new Set<unknown>();
