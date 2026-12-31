@@ -120,14 +120,14 @@ export class Leaves extends Swarm {
     super(scene, new Sculpt().put(sphere(1, 7), 0xffffff, { scale: [0.12, 0.025, 0.07] }).build(), material, 90);
   }
 
-  shed(count: number, x: number, y: number, z: number, spread: number, dirX: number, dirZ: number, floor: number): void {
+  shed(count: number, x: number, y: number, z: number, spread: number, dirX: number, dirZ: number, floor: number, colors: readonly number[]): void {
     for (let i = 0; i < count; i++) {
       const a = random(0, Math.PI * 2), r = random(0, spread);
       this.add({
         life: random(1.3, 2.4), size: random(0.8, 1.5), x: x + Math.cos(a) * r, y: y + random(-0.6, 0.8), z: z + Math.sin(a) * r,
         vx: Math.cos(a) * random(0.5, 2.6) + dirX * 1.6, vy: random(0.5, 3.2), vz: Math.sin(a) * random(0.5, 2.6) + dirZ * 1.6,
         rx: random(0, 6), ry: random(0, 6), spin: random(3, 8), floor: floor + 0.03,
-      }, i % 3 ? c.leaf : c.leafDark);
+      }, colors[i % 3]);
     }
   }
 

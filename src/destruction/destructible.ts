@@ -6,6 +6,7 @@ import type { Emitter, HitSource } from '../core/events';
 import { addSolidBox, collision } from '../physics/world';
 import { castSimpleShadow } from '../render/geometry';
 import type { Materials } from '../render/materials';
+import type { ShadowCulling } from '../render/shadowCulling';
 import { groundHeight } from '../world/layout';
 import type { FragmentPool } from './fragments';
 import type { LooseBricks } from './looseBricks';
@@ -17,7 +18,7 @@ const CHAIN_PAUSE = 0.5;
 /** Something damaged and then left alone mends itself after this many seconds, once Buster is this far away. */
 const MEND_AFTER = 14, MEND_DISTANCE = 3;
 
-interface Part { def: PartDef; mesh: THREE.Mesh; attached: boolean }
+interface Part { def: PartDef; mesh: THREE.Mesh; attached: boolean; castsShadow: boolean }
 type State = 'whole' | 'damaged' | 'gone' | 'rebuilding';
 
 export interface Hit {
@@ -60,6 +61,8 @@ export class Destructible {
   /** Farthest any point of its footprint is from its centre. */
   readonly radius: number;
 
+  /** Of everything that is drawn, crown and all. */
+  private readonly outline: { height: number; radius: number };
   private stage = 0;
   private timer = 0;
   private sinceHit = Infinity;
@@ -84,10 +87,13 @@ export class Destructible {
         mesh.add(pane);
       }
       // Small loose parts go without a shadow; it would cost as much as that of a whole car.
-      mesh.castShadow = sizeOf(part.geometry) > 1;
-      return { def: part, mesh, attached: true };
+      const castsShadow = mesh.castShadow = sizeOf(part.geometry) > 1;
+      return { def: part, mesh, attached: true, castsShadow };
     });
     this.radius = Math.hypot(def.size.x, def.size.z) / 2;
+    def.whole.computeBoundingBox();
+    const { min, max } = def.whole.boundingBox!;
+    this.outline = { height: max.y, radius: Math.hypot(Math.max(max.x, -min.x), Math.max(max.z, -min.z)) };
     scene.add(this.root);
     this.spot = spots[0]!;
     this.collider = addSolidBox(world, [0, 0, 0], [def.size.x, def.size.y, def.size.z], 0, def.fragile ? collision.fragile : collision.solid);
@@ -113,12 +119,13 @@ export class Destructible {
 
   /** Does the straight line from `eye` to `target` pass through it? Used to see Buster behind houses. */
   blocksView(eye: THREE.Vector3, target: THREE.Vector3): boolean {
-    const { x, z, yaw } = this.spot, cos = Math.cos(yaw), sin = Math.sin(yaw), { size } = this.def;
+    const { x, z, yaw } = this.spot, cos = Math.cos(yaw), sin = Math.sin(yaw), { size, crown = 0 } = this.def;
+    const halfX = Math.max(size.x, crown) / 2, halfZ = Math.max(size.z, crown) / 2;
     const local = (p: THREE.Vector3) => ({ x: (p.x - x) * cos - (p.z - z) * sin, y: p.y, z: (p.x - x) * sin + (p.z - z) * cos });
     const a = local(target), b = local(eye), grow = 0.35;
     let from = 0, to = 1;
     for (const [start, end, low, high] of [
-      [a.x, b.x, -size.x / 2 - grow, size.x / 2 + grow], [a.y, b.y, 0, size.y + grow], [a.z, b.z, -size.z / 2 - grow, size.z / 2 + grow],
+      [a.x, b.x, -halfX - grow, halfX + grow], [a.y, b.y, 0, size.y + grow], [a.z, b.z, -halfZ - grow, halfZ + grow],
     ] as const) {
       const d = end - start;
       if (Math.abs(d) < 1e-6) { if (start < low || start > high) return false; continue; }
@@ -158,14 +165,15 @@ export class Destructible {
     return true;
   }
 
-  /** One fixed step. The player's position keeps it from coming back on top of him. */
-  step(player: { x: number; z: number }): void {
+  /** One fixed step. The player's position keeps it from coming back on top of him; `wait` holds it back while others are being rebuilt. */
+  step(player: { x: number; z: number }, wait = false): void {
     this.sinceHit += STEP;
     if (this.state === 'damaged' && this.sinceHit > MEND_AFTER && this.nearestPoint(player.x, player.z).distance > MEND_DISTANCE) this.startRebuild(this.spot);
     if (this.state !== 'gone' && this.state !== 'rebuilding') return;
     this.timer -= STEP;
     if (this.timer > 0) return;
     if (this.state === 'gone') {
+      if (wait) return;
       const spot = this.freeSpot(player);
       if (spot) this.startRebuild(spot);
     } else {
@@ -192,6 +200,14 @@ export class Destructible {
     const squash = w.bounce * Math.exp(-w.time * 8) * Math.sin(w.time * 26 + 0.9) * 0.16;
     root.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
     root.position.set(spot.x, groundHeight(spot.x, spot.z), spot.z);
+  }
+
+  /** Leaves out its shadow when that would fall outside the picture. Pieces on the loose keep theirs. */
+  cullShadow(culling: ShadowCulling): void {
+    const { spot, outline } = this, room = this.state === 'rebuilding' ? 2 : 0.4; // it sways, and pieces drop in from above
+    const matters = culling.matters(spot.x, spot.z, outline.height + room, outline.radius + room);
+    this.solidMesh.castShadow = matters;
+    if (!this.whole.visible) for (const part of this.parts) part.mesh.castShadow = part.castsShadow && (matters || !part.attached);
   }
 
   /** Whole and in pieces at the same time, for warming up the graphics; `false` puts it back. */
@@ -308,6 +324,7 @@ export class Destructible {
     const t = 1 - this.timer / this.def.rebuildTime, count = this.parts.length;
     this.parts.forEach(({ mesh, def }, i) => {
       const k = clamp((t - (i / count) * 0.55) / 0.45, 0, 1), eased = k <= 0 ? 0 : backOut(k);
+      mesh.visible = k > 0; // not even a tiny one: every piece costs as much to draw as a whole car
       mesh.scale.setScalar(Math.max(0.001, Math.min(1, k * 1.6)));
       mesh.position.set(def.at.x * (1 + (1 - eased) * 0.7), def.at.y + (1 - eased) * 1.7, def.at.z * (1 + (1 - eased) * 0.7));
       mesh.quaternion.copy(turn.setFromAxisAngle(UP, (1 - eased) * 0.8));

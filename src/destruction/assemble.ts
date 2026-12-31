@@ -21,6 +21,17 @@ export interface PartSpec {
   build: (s: Sculpt) => void;
 }
 
+/** A part whose centre is found by measuring it. */
+export function measured(name: string, build: (s: Sculpt) => void, shape: PartDef['shape'] = 'box'): PartSpec {
+  const s = new Sculpt();
+  build(s);
+  const g = s.build();
+  g.computeBoundingBox();
+  const { x, y, z } = g.boundingBox!.getCenter(new THREE.Vector3());
+  g.dispose();
+  return { name, at: [x, y, z], shape, build };
+}
+
 /** Builds an object twice from one description: as loose parts, and merged into a single mesh. */
 export function assemble(specs: readonly PartSpec[]): { whole: THREE.BufferGeometry; parts: PartDef[] } {
   const whole = new Sculpt();

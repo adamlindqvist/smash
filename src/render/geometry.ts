@@ -44,6 +44,15 @@ export function roundedBox(w: number, h: number, d: number, radius = 0.05, segme
   return withShadow(weld(new RoundedBoxGeometry(w, h, d, segments, r)), stand);
 }
 
+/** The cheapest possible block: slanting sides that catch the light instead of bevels, and no underside or shadow. For small things in great numbers. */
+export function nub(w: number, h: number, d: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), p = g.attributes.position!;
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) { p.setX(i, p.getX(i) * 0.7); p.setZ(i, p.getZ(i) * 0.7); }
+  g.computeVertexNormals();
+  g.setIndex([...Array(p.count).keys()]);
+  return withShadow(openBottom(g), null);
+}
+
 /** Rounded box whose bottom has a different footprint than its top. */
 export function taperedBox(
   top: readonly [number, number], bottom: readonly [number, number], h: number, radius: number, segments = 2,

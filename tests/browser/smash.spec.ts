@@ -39,7 +39,7 @@ test('half an hour of wild play leaves memory, graphics and physics unchanged', 
   await play(25);
   const after = { ...(await info(page)), heap: await heap() };
   console.log(`heap ${before.heap.toFixed(1)} -> ${after.heap.toFixed(1)} MB, geometries ${before.geometries} -> ${after.geometries}, bodies ${before.stats.bodies} -> ${after.stats.bodies}, rescues ${after.stats.rescues}, smashed ${JSON.stringify(after.stats.byKind)}`);
-  for (const kind of ['car', 'house', 'tree', 'lamp', 'hydrant', 'fence', 'bricks'] as const) expect(after.stats.byKind[kind], kind).toBeGreaterThan(8);
+  for (const kind of ['car', 'house', 'tree', 'lamp', 'hydrant', 'fence', 'bricks', 'pine', 'rock', 'bush', 'stump', 'logs', 'mushroom'] as const) expect(after.stats.byKind[kind], kind).toBeGreaterThan(8);
   expect(after.geometries).toBe(before.geometries);
   expect(after.textures).toBe(before.textures);
   expect(after.stats.bodies).toBe(before.stats.bodies);
@@ -50,7 +50,7 @@ test('half an hour of wild play leaves memory, graphics and physics unchanged', 
   // Left alone, the whole town puts itself back together.
   await page.evaluate(() => window.__fastForward!(20));
   const states = (await info(page)).stats.states;
-  expect((states.gone ?? 0) + (states.rebuilding ?? 0)).toBeLessThanOrEqual(1); // at most the one he is standing on
+  expect((states.gone ?? 0) + (states.rebuilding ?? 0)).toBeLessThanOrEqual(3); // at most the ones he is standing among: in the forest things are close together
 });
 
 test('the first punches do not stutter', async ({ page }) => {

@@ -21,9 +21,13 @@ import { createPhysicsWorld } from './physics/world';
 import { PlayerController, type PlayerView } from './player/controller';
 import { Smash } from './player/smash';
 import type { Materials } from './render/materials';
+import { ShadowCulling } from './render/shadowCulling';
 import { addGroundColliders } from './world/bounds';
 import { groundHeight } from './world/layout';
 import type { Placement } from './world/town';
+
+/** While something is being rebuilt it is drawn piece by piece. More than this at once would be too much to draw. */
+const MAX_REBUILDING = 2;
 
 export interface GameStats {
   bodies: number; colliders: number; fragments: number; objects: number;
@@ -55,11 +59,11 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   buster.mesh.renderOrder = DRAW_ORDER.buster;
   scene.add(buster.mesh);
   const contact = new ContactShadows(scene, objects);
-  const fx = new FxSystem(scene, materials, events), seeThrough = new SeeThrough(objects, materials);
+  const fx = new FxSystem(scene, materials, events), seeThrough = new SeeThrough(objects, materials), shadows = new ShadowCulling();
   const detachAudio = attachAudio(events, player.position), detachKeyboard = attachKeyboard(input);
 
   const clock = new FixedClock(tuning.physics.step, tuning.physics.maxStepsPerFrame);
-  const camera = new FollowCamera(), view: PlayerView = { x: 0, y: 0, z: 0, heading: 0 }, chest = new THREE.Vector3();
+  const camera = new FollowCamera(), view: PlayerView = { x: 0, y: 0, z: 0, heading: 0 }, chest = new THREE.Vector3(), feet = new THREE.Vector3();
   const motion: Motion = { velocity: player.velocity, heading: 0, grounded: true, landingSpeed: 0, attack: null };
   // Shapes that are not in the scene yet but will be needed in the middle of the action.
   const samples = new THREE.Group();
@@ -123,7 +127,12 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     world.step();
     fragments.step(player);
     chain.step();
-    for (const object of objects) object.step(player.position);
+    let rebuilding = objects.reduce((n, o) => n + (o.state === 'rebuilding' ? 1 : 0), 0);
+    for (const object of objects) {
+      const before = object.state;
+      object.step(player.position, rebuilding >= MAX_REBUILDING);
+      if (before === 'gone' && object.state === 'rebuilding') rebuilding++;
+    }
     if (player.isRescued && !wasRescued) rescues++;
     wasRescued = player.isRescued;
   }
@@ -155,7 +164,9 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       fx.update(dt, played > 0, fragments);
       camera.update(view, player.velocity, played);
       camera.apply(threeCamera, dt);
-      seeThrough.update(threeCamera.position, chest.set(view.x, view.y + 1.1, view.z), dt);
+      seeThrough.update(threeCamera.position, chest.set(view.x, view.y + 1.1, view.z), feet.set(view.x, view.y + 0.25, view.z), dt);
+      shadows.look(threeCamera);
+      for (const object of objects) object.cullShadow(shadows);
     },
     warm(visible) {
       fx.warm(visible);

@@ -93,6 +93,6 @@ export const tuning = {
     shakeTime: 0.25,
     /** Share of the distance the camera backs off when something falls apart. */
     zoomOut: 0.06,
-    limits: { minX: -13.2, maxX: 13.2, minZ: -13, maxZ: 13 },
+    limits: { minX: -13.2, maxX: 13.2, minZ: -45, maxZ: 13 },
   },
 } as const;

@@ -28,7 +28,9 @@ export interface StageDef {
   lean?: number;
 }
 
-export type ObjectKind = 'car' | 'house' | 'tree' | 'lamp' | 'hydrant' | 'fence' | 'bricks';
+export type ObjectKind =
+  | 'car' | 'house' | 'tree' | 'lamp' | 'hydrant' | 'fence' | 'bricks'
+  | 'pine' | 'bush' | 'rock' | 'stump' | 'logs' | 'mushroom' | 'sign';
 
 /** Everything the destruction system needs to know about a kind of object. New kinds are data, not code. */
 export interface DestructibleDef {
@@ -39,9 +41,11 @@ export interface DestructibleDef {
   glass?: { geometry: THREE.BufferGeometry; part: string };
   /** Solid footprint of the intact object: full size, centred on it. */
   size: { x: number; y: number; z: number };
+  /** How wide it is higher up, if that is much more than its footprint: decides when it hides Buster from view. */
+  crown?: number;
   /** Height where the fist lands. */
   hitHeight: number;
-  /** Colours of the small debris. */
+  /** Colours of the small debris. For things with leaves, the first three are the colours of those. */
   bits: readonly number[];
   /** One entry per hit it takes to destroy it. */
   stages: readonly StageDef[];

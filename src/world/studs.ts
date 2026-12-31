@@ -3,7 +3,7 @@ import { lathe } from '../render/geometry';
 
 export const STUD_SPACING = 0.34;
 /** Chunks farther from the camera than this use the simple stud; the difference cannot be seen there. */
-const DETAIL_DISTANCE = 17;
+const DETAIL_DISTANCE = 15.5;
 
 /** Open-bottomed stud whose base is darker: a baked contact shadow, so studs need no real one. */
 function studGeometry(detailed: boolean): THREE.BufferGeometry {
@@ -21,10 +21,10 @@ export class StudField {
   readonly group = new THREE.Group();
   private readonly chunks: { centre: THREE.Vector3; near: THREE.InstancedMesh; far: THREE.InstancedMesh }[] = [];
 
-  constructor(studs: readonly Stud[], material: THREE.Material, chunkSize = 5) {
+  constructor(studs: readonly Stud[], material: THREE.Material, chunkSize: (stud: Stud) => number = () => 5) {
     const cells = new Map<string, Stud[]>();
     for (const stud of studs) {
-      const key = `${Math.floor(stud.x / chunkSize)},${Math.floor(stud.z / chunkSize)}`, list = cells.get(key);
+      const size = chunkSize(stud), key = `${size},${Math.floor(stud.x / size)},${Math.floor(stud.z / size)}`, list = cells.get(key);
       if (list) list.push(stud); else cells.set(key, [stud]);
     }
     const detailed = studGeometry(true), simple = studGeometry(false), m = new THREE.Matrix4(), color = new THREE.Color();

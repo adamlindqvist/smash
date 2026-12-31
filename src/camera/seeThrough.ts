@@ -12,7 +12,7 @@ export class SeeThrough {
   private readonly ghosts: Ghost[];
   private readonly tall: Destructible[];
 
-  constructor(objects: readonly Destructible[], private readonly materials: Materials, count = 5) {
+  constructor(objects: readonly Destructible[], private readonly materials: Materials, count = 10) {
     this.tall = objects.filter((o) => o.def.size.y > TALL);
     this.ghosts = Array.from({ length: count }, () => {
       const material = materials.plastic.clone();
@@ -21,10 +21,11 @@ export class SeeThrough {
     });
   }
 
-  update(eye: THREE.Vector3, target: THREE.Vector3, dt: number): void {
+  /** `chest` and `feet` are where Buster is: both should be in sight. */
+  update(eye: THREE.Vector3, chest: THREE.Vector3, feet: THREE.Vector3, dt: number): void {
     for (const ghost of this.ghosts) ghost.wanted = false;
     for (const object of this.tall) {
-      if (!object.isWhole || !object.blocksView(eye, target)) continue;
+      if (!object.isWhole || !(object.blocksView(eye, chest) || object.blocksView(eye, feet))) continue;
       const ghost = this.ghosts.find((g) => g.object === object) ?? this.ghosts.find((g) => g.object === null);
       if (!ghost) break;
       if (!ghost.object) {

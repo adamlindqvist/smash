@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { cameraOffset } from '../camera/cameraOffset';
 import type { Emitter } from '../core/events';
+import type { ObjectKind } from '../destruction/types';
 import type { FragmentPool } from '../destruction/fragments';
 import type { Materials } from '../render/materials';
 import { surfaceHeight } from '../world/layout';
@@ -8,6 +9,9 @@ import { Bursts } from './burst';
 import { Debris, Drops, Dust, Leaves } from './particles';
 import { Rings } from './rings';
 import { Trails } from './trails';
+
+/** What sheds leaves, and what is tall enough for a big effect although it stands on a small foot. */
+const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp']);
 
 const TAU = Math.PI * 2, TRAIL_TIME = 0.42, DROPS_PER_SECOND = 75;
 
@@ -38,15 +42,15 @@ export class FxSystem {
 
   private listen(events: Emitter): void {
     events.on('impact', ({ point: p, dirX, dirZ, final, source, kind, bits, radius }) => {
-      const floor = surfaceHeight(p.x, p.z), own = source === 'fist' || source === 'slam', small = radius < 1.05 && kind !== 'tree' && kind !== 'lamp';
+      const floor = surfaceHeight(p.x, p.z), own = source === 'fist' || source === 'slam', small = radius < 1.05 && !TALL.has(kind);
       if (source === 'fist') {
         this.mirrored = !this.mirrored;
         this.bursts.show(p.x, p.y + 0.1, p.z, final && !small ? 1.35 : 1.05, this.mirrored);
         this.rings.show(p.x + dirX * 0.6, floor + 0.05, p.z + dirZ * 0.6, final && !small ? 4.2 : 2.9, final ? 0.55 : 0.45);
       } else if (source === 'chain' && !small) this.bursts.show(p.x, p.y + 0.1, p.z, 0.75, !this.mirrored);
       const amount = small ? 7 : final ? 22 : 12;
-      if (kind === 'tree') {
-        this.leaves.shed(final ? 34 : 20, p.x + dirX * 0.45, p.y + 1.1, p.z + dirZ * 0.45, 0.9, dirX, dirZ, floor);
+      if (LEAFY.has(kind)) {
+        this.leaves.shed(small ? 14 : final ? 34 : 20, p.x + dirX * 0.45, p.y + (small ? 0.3 : 1.1), p.z + dirZ * 0.45, small ? 0.5 : 0.9, dirX, dirZ, floor, bits);
         this.debris.throw(6, p.x, p.y, p.z, dirX, dirZ, 0.8, floor, bits);
       } else this.debris.throw(own ? amount : amount * 0.6, p.x + dirX * 0.4, p.y, p.z + dirZ * 0.4, dirX, dirZ, final ? 1.1 : 0.9, floor, bits);
       if (source === 'run') return;

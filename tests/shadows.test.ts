@@ -6,7 +6,7 @@ import { qualityLevels } from '../src/config/quality';
 import { tuning } from '../src/config/tuning';
 import { castSimpleShadow, triangleCount } from '../src/render/geometry';
 import { createLighting } from '../src/render/lighting';
-import { planTown } from '../src/world/town';
+import { planWorld } from '../src/world/plan';
 
 const { fov, near, far } = tuning.camera;
 
@@ -66,7 +66,7 @@ describe('the shadow area', () => {
 });
 
 describe('simple shadow shapes', () => {
-  const shapes = [['buster', createBusterGeometry()] as const, ...new Map(planTown().objects.map((o) => [o.def.kind, o.def.whole])).entries()];
+  const shapes = [['buster', createBusterGeometry()] as const, ...new Map(planWorld().objects.map((o) => [o.def.kind, o.def.whole])).entries()];
 
   it.each(shapes)('%s: cheap, and inside the real shape', (_, geometry) => {
     const { start, count } = geometry.userData.shadowRange as { start: number; count: number };

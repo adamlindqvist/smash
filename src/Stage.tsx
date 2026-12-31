@@ -13,7 +13,7 @@ import { createEnvironment, createLighting, createSky } from './render/lighting'
 import { AdaptiveQuality } from './render/adaptiveQuality';
 import { applyMaterialQuality, createMaterials } from './render/materials';
 import { createScenery } from './world/scenery';
-import { planTown } from './world/town';
+import { planWorld } from './world/plan';
 
 const params = new URLSearchParams(location.search);
 /** A tab that was in the background reports one huge frame; ignore the time that passed. */
@@ -26,7 +26,7 @@ function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: 
   scene.environment = createEnvironment(renderer);
   scene.environmentIntensity = 0.6;
   scene.fog = new THREE.Fog(palette.skyHorizon, 26, 60);
-  const plan = planTown(), scenery = createScenery(materials, plan.scenery);
+  const plan = planWorld(), scenery = createScenery(materials, plan.scenery);
   scene.add(scenery.group);
   const view = createGame(scene, materials, input, plan.objects);
 

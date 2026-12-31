@@ -40,9 +40,9 @@ export function planTown(): { objects: Placement[]; scenery: SceneryPlan } {
   for (const { x, z, yaw, wall, roof, door, flowers } of HOUSES) add(createHouseDef({ wall, roof, door, flowers }), at(x, z, yaw));
 
   add(createTreeDef(),
-    at(-14.6, -12.2, 0.4), at(-4.3, -14.9, 1.2), at(10.2, -13.8, 2.0), at(14.6, -11.6, 0.8), at(14.9, -5.4, 2.6),
+    at(-14.6, -12.2, 0.4), at(12.7, -15.2, 1.2), at(10.2, -13.8, 2.0), at(14.6, -11.6, 0.8), at(14.9, -5.4, 2.6),
     at(-14.6, -3.4, 1.7), at(-3.6, -1.6, 0.3), at(4.6, -0.9, 2.2), at(14.7, 7.4, 1.1), at(-14.8, 11.8, 0.6));
-  add(createLampDef(), at(-5.9, -10.35, SOUTH), at(4.1, -10.35, SOUTH), at(12.4, -4.2, WEST), at(12.4, 4.6, WEST), at(-6.2, 1.6, WEST), at(1.6, 4.9, SOUTH));
+  add(createLampDef(), at(-13.7, -10.35, SOUTH), at(4.1, -10.35, SOUTH), at(12.4, -4.2, WEST), at(12.4, 4.6, WEST), at(-6.2, 1.6, WEST), at(1.6, 4.9, SOUTH));
   add(createHydrantDef(), at(-2.5, -10.4), at(12.4, 7.0, WEST), at(-12.4, 1.8, EAST), at(5.6, 2.2, EAST));
   add(createFenceDef(),
     ...fenceRow(-13.1, -10.75, 2), ...fenceRow(-8.0, -10.75, 1), ...fenceRow(-1.9, -10.75, 1), ...fenceRow(1.7, -10.75, 1),
@@ -58,7 +58,7 @@ export function planTown(): { objects: Placement[]; scenery: SceneryPlan } {
         { x: -9, z: -11.1, yaw: SOUTH, length: 1.0 }, { x: 0.6, z: -11.1, yaw: SOUTH, length: 1.0 }, { x: 12.0, z: 0.2, yaw: WEST + NORTH, length: 0.2 },
       ],
       flowers: [
-        [-12.4, -15.4], [-5.6, -12.2], [-3.4, -12.0], [3.9, -15.6], [8.6, -11.4], [12.8, -15.2], [15.4, -8.6], [15.3, 10.4], [12.4, 13.6], [5.4, 13.2], [0.6, 15.2], [-5.6, 14.6],
+        [-12.4, -15.4], [-5.9, -16.0], [-2.4, -15.9], [3.9, -15.6], [8.6, -11.4], [8.6, -15.8], [15.4, -8.6], [15.3, 10.4], [12.4, 13.6], [5.4, 13.2], [0.6, 15.2], [-5.6, 14.6],
         [-11.8, 15.0], [-15.2, 3.6], [-15.4, -7.6], [-5.6, -3.0], [2.2, -2.6], [5.4, 3.6], [-2.0, 4.2], [15.6, 4.6],
       ],
       covered: (x, z) => HOUSES.some((h) => {

@@ -18,9 +18,12 @@ const catalogue = {
 type SoundName = keyof typeof catalogue;
 
 /** What a blow and a collapse sound like for every kind of object. */
-const material: Record<ObjectKind, { hit: SoundName; broken: SoundName }> = {
-  car: { hit: 'hit', broken: 'crash' }, house: { hit: 'crash', broken: 'crumble' }, tree: { hit: 'wood', broken: 'wood' },
-  lamp: { hit: 'clang', broken: 'clang' }, hydrant: { hit: 'clang', broken: 'clang' }, fence: { hit: 'sticks', broken: 'sticks' }, bricks: { hit: 'crash', broken: 'crash' },
+const material: Record<ObjectKind, { hit: SoundName; broken: SoundName; pitch?: number; leaves?: true }> = {
+  car: { hit: 'hit', broken: 'crash' }, house: { hit: 'crash', broken: 'crumble' }, tree: { hit: 'wood', broken: 'wood', leaves: true },
+  lamp: { hit: 'clang', broken: 'clang' }, hydrant: { hit: 'clang', broken: 'clang', pitch: 1.25 }, fence: { hit: 'sticks', broken: 'sticks' }, bricks: { hit: 'crash', broken: 'crash' },
+  pine: { hit: 'wood', broken: 'wood', pitch: 0.88, leaves: true }, bush: { hit: 'leaves', broken: 'leaves', pitch: 1.15 },
+  rock: { hit: 'hit', broken: 'crumble', pitch: 1.3 }, stump: { hit: 'wood', broken: 'wood', pitch: 0.75 },
+  logs: { hit: 'wood', broken: 'wood', pitch: 1.15 }, mushroom: { hit: 'clack', broken: 'clack', pitch: 0.7 }, sign: { hit: 'sticks', broken: 'sticks' },
 };
 
 const HEARING = 17;
@@ -52,10 +55,10 @@ export function attachAudio(events: Emitter, listener: Vec3Like): () => void {
     speak(kind === 'punch' ? 0.18 : 0.7, 'voiceHa', 'voiceHuh');
   });
   events.on('impact', ({ point, final, source, kind }) => {
-    const loud = near(point) * (source === 'chain' ? 0.75 : 1), { hit, broken } = material[kind];
+    const loud = near(point) * (source === 'chain' ? 0.75 : 1), { hit, broken, pitch, leaves } = material[kind];
     if (source === 'fist') play('hit', 1, final ? 0.88 : 1);
-    play(final ? broken : hit, loud * (final ? 1 : 0.7), kind === 'hydrant' ? 1.25 : 1);
-    if (kind === 'tree') play('leaves', loud);
+    play(final ? broken : hit, loud * (final ? 1 : 0.7), pitch);
+    if (leaves) play('leaves', loud);
   });
   events.on('slam', () => { play('boom'); speak(0.4, 'voiceWoo'); });
   events.on('fountain', (at) => play('water', near(at)));
