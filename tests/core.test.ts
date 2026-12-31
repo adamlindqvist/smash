@@ -1,8 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import { FollowCamera } from '../src/camera/followCamera';
 import { footPath } from '../src/character/animator';
-import { FixedClock } from '../src/core/clock';
+import { FixedClock, SteadyFrames } from '../src/core/clock';
 import { angleDelta } from '../src/core/math';
+
+describe('steady frames', () => {
+  /** Frames on an even screen, reported in whole milliseconds and up to 1.5 ms late, as Safari does. */
+  const reported = (hz: number, count: number) => {
+    const at = Array.from({ length: count + 1 }, (_, i) => Math.round((i * 1000) / hz + ((i * 7) % 4) * 0.5) / 1000);
+    return at.slice(1).map((t, i) => t - at[i]!);
+  };
+
+  it.each([30, 60, 75, 90, 120, 144])('gives back the even interval of a %i Hz screen, and keeps time', (hz) => {
+    const steady = new SteadyFrames(), times = reported(hz, hz * 10), even = times.map((t) => steady.next(t)), later = even.slice(hz);
+    expect(Math.max(...later) - Math.min(...later)).toBeLessThan(0.0012);
+    expect(Math.abs(even.reduce((a, b) => a + b, 0) - 10)).toBeLessThan(0.1);
+  });
+
+  it('counts a missed frame as two, and believes the clock after a pause', () => {
+    const steady = new SteadyFrames();
+    for (let i = 0; i < 60; i++) steady.next(1 / 60);
+    expect(steady.next(0.0345)).toBeCloseTo(2 / 60, 3);
+    expect(steady.next(0.7)).toBe(0.7);
+    steady.next(1 / 60);
+    expect(steady.next(0.018)).toBeCloseTo(1 / 60, 3);
+  });
+});
 
 describe('fixed clock', () => {
   const total = (hz: number, seconds: number) => {

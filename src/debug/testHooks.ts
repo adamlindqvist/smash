@@ -13,6 +13,8 @@ interface FrameInfo {
   softShadows: boolean;
   stats: GameStats | null;
   geometries: number;
+  /** Shaders prepared so far. One more in the middle of the game means that the picture froze for a moment. */
+  programs: number;
   textures: number;
 }
 
@@ -30,7 +32,7 @@ declare global {
   }
 }
 
-const info: FrameInfo = { frames: 0, drawCalls: 0, triangles: 0, focus: { x: 0, y: 0, z: 0 }, input: null, softShadows: false, stats: null, geometries: 0, textures: 0 };
+const info: FrameInfo = { frames: 0, drawCalls: 0, triangles: 0, focus: { x: 0, y: 0, z: 0 }, input: null, softShadows: false, stats: null, geometries: 0, programs: 0, textures: 0 };
 
 export function publishFrame(renderer: WebGLRenderer, view: Game, input: InputState): void {
   info.frames++;
@@ -38,6 +40,7 @@ export function publishFrame(renderer: WebGLRenderer, view: Game, input: InputSt
   info.triangles = renderer.info.render.triangles;
   info.geometries = renderer.info.memory.geometries;
   info.textures = renderer.info.memory.textures;
+  info.programs = renderer.info.programs?.length ?? 0;
   info.focus.x = view.focus.x;
   info.focus.y = view.focus.y;
   info.focus.z = view.focus.z;

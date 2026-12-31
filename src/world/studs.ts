@@ -19,6 +19,7 @@ export interface Stud { x: number; y: number; z: number; color: number }
 /** Thousands of studs in instanced chunks: those out of view are skipped, those far away are simplified. */
 export class StudField {
   readonly group = new THREE.Group();
+  private warming = false;
   private readonly chunks: { centre: THREE.Vector3; near: THREE.InstancedMesh; far: THREE.InstancedMesh }[] = [];
 
   constructor(studs: readonly Stud[], material: THREE.Material, chunkSize: (stud: Stud) => number = () => 5) {
@@ -45,7 +46,14 @@ export class StudField {
     }
   }
 
+  /** Both versions of every chunk, until `update` chooses again. */
+  warm(visible: boolean): void {
+    this.warming = visible;
+    if (visible) for (const { near, far } of this.chunks) near.visible = far.visible = true;
+  }
+
   update(camera: THREE.Vector3): void {
+    if (this.warming) return;
     for (const { centre, near, far } of this.chunks) {
       near.visible = centre.distanceToSquared(camera) < DETAIL_DISTANCE ** 2;
       far.visible = !near.visible;

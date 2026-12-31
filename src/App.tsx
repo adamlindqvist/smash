@@ -10,6 +10,7 @@ import { Company } from './ui/Company';
 import { HomeButton } from './ui/HomeButton';
 import { Menu } from './ui/Menu';
 import { Purse } from './ui/Purse';
+import { ReloadButton } from './ui/ReloadButton';
 import { RotateHint } from './ui/RotateHint';
 import { TouchOverlay } from './ui/TouchOverlay';
 
@@ -26,7 +27,7 @@ export function App() {
       <Canvas
         shadows={shadows}
         camera={{ fov, near, far }}
-        gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: NeutralToneMapping }}
+        gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', toneMapping: NeutralToneMapping }}
       >
         <Stage input={input} />
       </Canvas>
@@ -35,6 +36,7 @@ export function App() {
       <Company />
       <Purse />
       <Menu />
+      <ReloadButton />
       {hasTouch && <RotateHint />}
     </>
   );

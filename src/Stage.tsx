@@ -6,28 +6,31 @@ import { qualityLevels } from './config/quality';
 import { looks } from './character/looks';
 import { useSession } from './config/session';
 import { useSettings } from './config/settings';
+import { SteadyFrames } from './core/clock';
 import { Bot } from './debug/bot';
 import { createHud } from './debug/hud';
 import { installCoopView, installTestHooks, publishFrame } from './debug/testHooks';
 import { createGame } from './game';
 import { clearInput, type InputState } from './input/inputState';
 import { connectSession, link } from './net/multiplayer';
-import { createEnvironment, createLighting, createSky } from './render/lighting';
+import { createEnvironment, createLighting, createSky, ENVIRONMENT_INTENSITY } from './render/lighting';
 import { AdaptiveQuality } from './render/adaptiveQuality';
 import { applyMaterialQuality, createMaterials } from './render/materials';
 import { createScenery } from './world/scenery';
 import { planWorld } from './world/plan';
 
 const params = new URLSearchParams(location.search);
+const steady = new SteadyFrames();
 /** A tab that was in the background reports one huge frame; ignore the time that passed. */
 const MAX_FRAME = 0.1;
 
 function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: (dpr: number) => void, input: InputState) {
   const materials = createMaterials();
   const lighting = createLighting(scene, qualityLevels[useSettings.getState().quality], renderer.shadowMap.type === THREE.PCFShadowMap);
+  scene.matrixAutoUpdate = false; // it never moves, and as long as three thinks it might, everything in it is worked out anew for every frame
   scene.background = createSky();
   scene.environment = createEnvironment(renderer);
-  scene.environmentIntensity = 0.6;
+  scene.environmentIntensity = ENVIRONMENT_INTENSITY;
   scene.fog = new THREE.Fog(palette.skyHorizon, 26, 60);
   const plan = planWorld(), scenery = createScenery(materials, plan.scenery);
   scene.add(scenery.group);
@@ -60,13 +63,14 @@ export function Stage({ input }: { input: InputState }) {
   useEffect(() => () => { stage.dispose(); hud?.dispose(); }, [stage, hud]);
 
   // The one and only frame callback.
-  useFrame((_, delta) => {
+  useFrame((_, measured) => {
+    const delta = steady.next(measured);
     hud?.frame();
     publishFrame(gl, stage.view, input);
     gl.info.reset();
     // Two frames with everything visible, then the real start; the loading picture hides it.
     if (stage.frame === 2) { stage.view.warm(false); stage.scenery.warm(false); }
-    if (stage.frame > 60 && !hud?.testing) stage.adaptive?.frame(delta * 1000);
+    if (stage.frame > 60 && !hud?.testing) stage.adaptive?.frame(measured * 1000);
     if (useSession.getState().screen !== 'playing') clearInput(input); // nobody steers him from the menu
     if (stage.botPlays && stage.frame > 5 && !window.__paused) stage.bot.update(delta, stage.view.focus);
     stage.view.update(stage.frame < 3 || window.__paused ? 0 : Math.min(delta, MAX_FRAME), camera);

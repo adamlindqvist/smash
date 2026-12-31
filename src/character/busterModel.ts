@@ -154,6 +154,7 @@ export function createBuster(material: THREE.Material, look: Look = looks.green,
   mesh.bind(skeleton);
   mesh.scale.setScalar(BUSTER_SCALE);
   castSimpleShadow(mesh).receiveShadow = true;
+  mesh.customDepthMaterial = new THREE.MeshDepthMaterial(); // so that three does not have to switch between kinds, see `Materials`
   mesh.frustumCulled = false; // always on screen, and the rest-pose bounds do not fit every pose
   applyPose(rig, rest);
   let worn = look;

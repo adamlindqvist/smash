@@ -1,7 +1,7 @@
 import type { QualityName } from '../config/quality';
 
 const WINDOW = 90, SLOW = 21, CAPPED = [31.5, 35.5] as const;
-const DOWN: Partial<Record<QualityName, QualityName>> = { high: 'medium', medium: 'low', low: 'minimal' };
+const DOWN: Partial<Record<QualityName, QualityName>> = { high: 'medium', medium: 'low', low: 'lower', lower: 'minimal' };
 
 /**
  * Lowers the quality when the device cannot keep up. It never goes back up during a session: jumping

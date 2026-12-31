@@ -69,10 +69,12 @@ export class LooseCoins {
 
   constructor(scene: THREE.Scene, materials: Materials, private readonly events: Emitter, private readonly objects: readonly Destructible[], private readonly pads: readonly { x: number; z: number }[]) {
     this.solid = objects.filter((o) => !o.isFragile);
-    this.mesh = new THREE.InstancedMesh(shape(), materials.plastic, CAPACITY);
+    this.mesh = new THREE.InstancedMesh(shape(), materials.plasticSwarm, CAPACITY);
+    for (let i = 0; i < CAPACITY; i++) this.mesh.setColorAt(i, new THREE.Color(0xffffff)); // like everything else drawn with this material
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
+    this.mesh.visible = false;
     scene.add(this.mesh);
   }
 
@@ -130,11 +132,12 @@ export class LooseCoins {
       this.mesh.setMatrixAt(i++, this.m.compose(this.at, this.q.setFromAxisAngle(this.up, age * (t < 1 ? 13 : 3.2) + n), this.size.setScalar(size)));
     }
     this.mesh.count = i;
+    this.mesh.visible = i > 0;
     if (i) this.mesh.instanceMatrix.needsUpdate = true;
   }
 
   clear(): void { this.coins = []; this.early = []; }
-  warm(visible: boolean): void { this.mesh.count = visible ? 1 : 0; }
+  warm(visible: boolean): void { this.mesh.count = visible ? 1 : 0; this.mesh.visible = visible; }
 
   private grab(coin: Coin, by: Vec3Like, remote: boolean): void {
     coin.by = by;

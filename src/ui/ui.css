@@ -52,6 +52,7 @@
   .rotate-hint {
     position: fixed;
     inset: 0;
+    height: var(--screen-height);
     z-index: 20;
     display: grid;
     place-items: center;

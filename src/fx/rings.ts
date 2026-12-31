@@ -51,5 +51,5 @@ export class Rings {
     }
   }
 
-  warm(visible: boolean): void { for (const { mesh } of this.items) mesh.visible = visible; }
+  warm(visible: boolean): void { for (const { mesh } of this.items) { mesh.visible = visible; mesh.frustumCulled = !visible; } }
 }

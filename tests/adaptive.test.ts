@@ -31,8 +31,9 @@ const onScreen = (cost: Record<QualityName, number>, start: QualityName = 'mediu
 };
 
 it('helps a device that just misses every other refresh', () => {
-  expect(onScreen({ high: 30, medium: 22, low: 14, minimal: 9 })).toBe('low');
-  expect(onScreen({ high: 32, medium: 28, low: 19, minimal: 12 })).toBe('minimal');
+  expect(onScreen({ high: 30, medium: 22, low: 14, lower: 12, minimal: 9 })).toBe('low');
+  expect(onScreen({ high: 32, medium: 28, low: 19, lower: 15, minimal: 12 })).toBe('lower'); // no blurrier than it has to be
+  expect(onScreen({ high: 32, medium: 28, low: 22, lower: 18, minimal: 12 })).toBe('minimal');
 });
 
 it('steps down when every third frame is late', () => {
