@@ -24,31 +24,51 @@ export const plan = planTown();
 /** The same numbers every time, so that a failure can be looked into. */
 export const dice = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
 
-/** Whole towns with a slow, uneven line between them and a clock of their own each. */
+/**
+ * Whole towns with a slow, uneven line between them and a clock of their own each. As with the real relay, everybody
+ * hears everything in the same order, also who is there: the last thing somebody did comes before the news that he left.
+ */
 export class Group {
   now = 0;
-  members: Member[] = [];
-  private post: { to: string; from: string; at: number; text: string }[] = [];
-  readonly towns: { id: string; wire: Wire; step(): void }[] = [];
-  constructor(readonly random: () => number) {}
+  /** Who is there according to the relay; the towns hear of it a moment later. */
+  private members: Member[] = [];
+  private post: { to: string; at: number; arrive(): void }[] = [];
+  private readonly ready = new Map<string, number>();
+  private readonly towns: { id: string; wire: Wire; members: Member[]; step(): void }[] = [];
+  /** Pieces fly by chance in the game itself, so that has to be the same every time as well. */
+  constructor(private readonly random: () => number) { Math.random = dice(Math.floor(random() * 2 ** 32)); }
 
-  enter(id: string) { this.members = [...this.members, { id, since: Math.max(0, ...this.members.map((m) => m.since)) + 1, look: 'blue', world: 'same' }]; }
-  leave(id: string) { this.members = this.members.filter((m) => m.id !== id); this.post = this.post.filter((m) => m.to !== id); }
+  enter(id: string) {
+    this.members = [...this.members, { id, since: Math.max(0, ...this.members.map((m) => m.since)) + 1, look: 'blue', world: 'same' }];
+    this.announce();
+  }
+
+  leave(id: string) {
+    this.members = this.members.filter((m) => m.id !== id);
+    this.post = this.post.filter((m) => m.to !== id);
+    this.towns.find((t) => t.id === id)!.members = []; // he has hung up, and knows it at once
+    this.announce();
+  }
+
+  private announce() {
+    const { members } = this;
+    for (const { id } of members) { const town = this.towns.find((t) => t.id === id)!; this.deliver(id, () => { town.members = members; }); }
+  }
+
+  /** Late by 20 to 80 ms, but never out of order. */
+  private deliver(to: string, arrive: () => void) {
+    const at = Math.max(this.ready.get(to) ?? 0, this.now + 20 + this.random() * 60);
+    this.ready.set(to, at);
+    this.post.push({ to, at, arrive });
+  }
 
   town(id: string, ahead = 0) {
-    const pair = this, nobody: Member[] = [], ready = new Map<string, number>();
+    const pair = this;
     const wire: Wire = {
       id,
-      get members() { return pair.members.some((m) => m.id === id) ? pair.members : nobody; },
+      get members() { return town.members; },
       onMessage: null,
-      send(text) {
-        // Late by 20 to 80 ms, but never out of order.
-        for (const { id: to } of this.members) if (to !== id) {
-          const at = Math.max(ready.get(to) ?? 0, pair.now + 20 + pair.random() * 60);
-          ready.set(to, at);
-          pair.post.push({ to, from: id, text, at });
-        }
-      },
+      send(text) { for (const { id: to } of pair.members) if (to !== id) pair.deliver(to, () => pair.towns.find((t) => t.id === to)!.wire.onMessage?.(id, text)); },
     };
     const scene = new THREE.Scene(), world = createPhysicsWorld(), events = new Emitter();
     addGroundColliders(world);
@@ -66,7 +86,7 @@ export class Group {
     coins.onTaken = (...coin) => coop.tookCoin(...coin);
     world.step();
     const town = {
-      id, wire, objects, balls, player, input, coop, events, purse, coins,
+      id, wire, members: [] as Member[], objects, balls, player, input, coop, events, purse, coins,
       condition: () => objects.map((o) => `${o.round}.${o.state === 'rebuilding' ? 0 : o.stage}.${o.spotIndex}`).join(' '),
       step() {
         coop.update(clock());
@@ -89,8 +109,9 @@ export class Group {
     for (let i = 0; i < Math.round(seconds / STEP); i++) {
       this.now += STEP * 1000;
       each?.(i);
-      for (const m of this.post.filter((m) => m.at <= this.now)) this.towns.find((t) => t.id === m.to)?.wire.onMessage?.(m.from, m.text);
+      const arrived = this.post.filter((m) => m.at <= this.now);
       this.post = this.post.filter((m) => m.at > this.now);
+      for (const m of arrived) m.arrive();
       for (const town of this.towns) town.step();
     }
   }

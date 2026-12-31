@@ -80,6 +80,20 @@ describe('several iPads', () => {
     expect(a.condition()).toBe(b.condition());
   });
 
+  it('all see the last thing somebody did before he left', () => {
+    const group = new Group(dice(6)), [a, ...others] = ['a', 'b', 'c', 'd'].map((id) => group.town(id));
+    for (const { id } of others) group.enter(id);
+    a!.objects.slice(0, 8).forEach((object, i) => {
+      group.enter('a');
+      group.run(0.5);
+      strike(object);
+      group.run(0.07); // just long enough to say it; it is still on its way to some
+      group.leave('a');
+      group.run(0.5);
+      for (const t of others) expect(t.objects[i]!.stage, `${t.id}, thing ${i}`).toBe(1);
+    });
+  });
+
   it('do not shake each other or break things with the pieces the other one knocked loose', () => {
     const pair = new Group(dice(2)), a = pair.town('a'), b = pair.town('b');
     pair.enter('a'); pair.enter('b');
