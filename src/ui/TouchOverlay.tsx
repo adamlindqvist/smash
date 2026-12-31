@@ -51,8 +51,11 @@ export function TouchOverlay({ input }: { input: InputState }) {
     window.addEventListener('blur', reset, { signal });
     window.addEventListener('pagehide', reset, { signal });
     document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); }, { signal });
-    window.addEventListener('resize', () => { controls.setLayout(measure()); draw(); }, { signal });
-    return () => { stop.abort(); controls.reset(); };
+    // Not the window's `resize`: Safari can send that before a turned page has its new size, which left the controls
+    // outside the screen. This also notices when only the padding, the safe area, changes.
+    const resized = new ResizeObserver(() => { controls.setLayout(measure()); draw(); });
+    resized.observe(el);
+    return () => { stop.abort(); resized.disconnect(); controls.reset(); };
   }, [input]);
 
   return (

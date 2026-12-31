@@ -56,6 +56,31 @@ test('lets go and shows the turn picture when the screen is held upright', async
   await expect(hint).toBeHidden();
 });
 
+test('keeps the controls on the screen after turning, even when the page gets its new size after `resize`', async ({ page }) => {
+  // Safari on iPad and iPhone can send `resize` while the page still has its old size. Do the same here.
+  await page.evaluate(() => {
+    const layer = document.querySelector<HTMLElement>('.touch-layer')!;
+    for (const key of ['clientWidth', 'clientHeight'] as const) {
+      const real = Object.getOwnPropertyDescriptor(Element.prototype, key)!.get!;
+      // Turned a quarter, the old width is the new height.
+      const old = Object.getOwnPropertyDescriptor(Element.prototype, key === 'clientWidth' ? 'clientHeight' : 'clientWidth')!.get!;
+      Object.defineProperty(layer, key, { get: () => ('early' in layer.dataset ? old : real).call(layer) });
+    }
+    window.addEventListener('resize', () => { delete layer.dataset.early; }); // added last, so it runs after the game's own
+  });
+  for (const [width, height] of [[820, 1180], [1180, 820]] as const) {
+    await page.evaluate(() => { document.querySelector<HTMLElement>('.touch-layer')!.dataset.early = ''; });
+    await page.setViewportSize({ width, height });
+    const expected = touchLayout(width, height, { top: 0, right: 0, bottom: 0, left: 0 });
+    for (const name of ['joystick', 'smash', 'jump'] as const) {
+      await expect.poll(async () => {
+        const box = (await page.locator(`.touch-layer .${name}`).boundingBox())!;
+        return Math.hypot(box.x + box.width / 2 - expected[name].x, box.y + box.height / 2 - expected[name].y);
+      }, { message: `${name} at ${width} x ${height}` }).toBeLessThan(2);
+    }
+  }
+});
+
 test('does not scroll, zoom or select', async ({ page }) => {
   const touch = fingers(await page.context().newCDPSession(page));
   for (let i = 0; i < 2; i++) { await touch('touchStart', [0, 600, 400]); await touch('touchEnd'); }
