@@ -13,6 +13,10 @@ export const collision = {
   fragment: groups(FRAGMENT, SOLID | FRAGMENT | TERRAIN | FRAGILE),
   /** The uneven ground, which only loose pieces notice. */
   terrain: groups(TERRAIN, FRAGMENT),
+  /** The big ball meets everything but Buster and the things that he runs through; those two are worked out by hand. */
+  ball: groups(FRAGMENT, SOLID | FRAGMENT | TERRAIN),
+  /** Right after breaking something, while the pieces are still where the ball is. */
+  ballPassing: groups(FRAGMENT, SOLID | TERRAIN),
   /** Things he runs straight through, breaking them. */
   fragile: groups(FRAGILE, FRAGMENT),
 };

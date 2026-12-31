@@ -3,8 +3,8 @@ import type { ObjectKind } from '../destruction/types';
 export interface Vec3Like { x: number; y: number; z: number }
 
 export type AttackKind = 'punch' | 'overhead' | 'slam';
-/** Buster's fists, his ground slam, his feet as he runs, or a piece that something else threw. */
-export type HitSource = 'fist' | 'slam' | 'run' | 'chain';
+/** Buster's fists, his ground slam, his feet as he runs, the big ball, or a piece that something else threw. */
+export type HitSource = 'fist' | 'slam' | 'run' | 'ball' | 'chain';
 
 /** Everything that systems tell each other about. Effects, sound and camera only ever listen. */
 export interface GameEvents {
@@ -26,6 +26,12 @@ export interface GameEvents {
   /** A loose piece knocked against something. */
   clack: { speed: number };
   rebuild: Vec3Like & { size: number };
+  /** Thrown into the air by a trampoline. `strength` is 0-1. */
+  bounce: Vec3Like & { strength: number };
+  /** The big ball was kicked or bounced off something. */
+  ball: Vec3Like & { strength: number };
+  /** Something fell or stepped into the sea. `size` is 1 for the ball, less for a foot. */
+  splash: Vec3Like & { size: number };
 }
 
 type Handler<T> = (event: T) => void;

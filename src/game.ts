@@ -22,9 +22,12 @@ import { PlayerController, type PlayerView } from './player/controller';
 import { Smash } from './player/smash';
 import type { Materials } from './render/materials';
 import { ShadowCulling } from './render/shadowCulling';
+import { Ball } from './toys/ball';
+import { Crabs } from './toys/crabs';
+import { Trampolines } from './toys/trampoline';
 import { addGroundColliders } from './world/bounds';
-import { groundHeight } from './world/layout';
-import type { Placement } from './world/town';
+import { groundHeight, isSea, WATER_LEVEL } from './world/layout';
+import type { Placement, Toys } from './world/town';
 
 /** While something is being rebuilt it is drawn piece by piece. More than this at once would be too much to draw. */
 const MAX_REBUILDING = 2;
@@ -41,10 +44,12 @@ export interface Game {
   /** Shows one of everything for a frame behind the loading picture, so nothing stutters the first time it appears. */
   warm(visible: boolean): void;
   stats(): GameStats;
+  /** Puts Buster somewhere else at once; only for tests and pictures. */
+  place(x: number, z: number): void;
   dispose(): void;
 }
 
-export function createGame(scene: THREE.Scene, materials: Materials, input: InputState, placements: readonly Placement[]): Game {
+export function createGame(scene: THREE.Scene, materials: Materials, input: InputState, placements: readonly Placement[], toys: Toys): Game {
   const events = new Emitter(), world = createPhysicsWorld();
   addGroundColliders(world);
   const fragments = new FragmentPool(world, events);
@@ -52,13 +57,15 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   const context: DestructionContext = { scene, world, fragments, bricks, events, materials };
   const objects = placements.map(({ def, spots }) => new Destructible(context, def, spots));
   const fragile = objects.filter((o) => o.def.fragile), chain = new ChainReactions(objects, fragments);
-  const player = new PlayerController(world), smash = new Smash(objects, events);
+  const trampolines = new Trampolines(scene, world, materials, events, toys.trampolines), balls = toys.balls.map((b) => new Ball(scene, world, materials, events, b, b.colors));
+  const player = new PlayerController(world), smash = new Smash([...objects, ...balls], events);
   world.step(); // lets the first movement query see the colliders
 
   const buster = createBuster(materials.plastic), animator = new Animator(buster.rig);
   buster.mesh.renderOrder = DRAW_ORDER.buster;
   scene.add(buster.mesh);
-  const contact = new ContactShadows(scene, objects);
+  const crabs = new Crabs(scene, materials, events, objects, toys.crabs);
+  const contact = new ContactShadows(scene, objects, balls, toys.trampolines);
   const fx = new FxSystem(scene, materials, events), seeThrough = new SeeThrough(objects, materials), shadows = new ShadowCulling();
   const detachAudio = attachAudio(events, player.position), detachKeyboard = attachKeyboard(input);
 
@@ -76,13 +83,16 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   camera.snap(player.position);
 
   const footing = () => ({ x: player.position.x, y: player.position.y, z: player.position.z });
-  player.onJump = () => events.emit('jump', footing());
-  player.onLand = (speed) => { if (smash.attack?.kind !== 'slam') events.emit('land', { ...footing(), speed }); };
-  animator.onStep = () => events.emit('step', footing());
+  /** In the sea every step, leap and landing splashes. */
+  const splash = (size: number) => { const { x, y, z } = player.position; if (y > 0.3 || !isSea(x, z)) return false; events.emit('splash', { x, y: WATER_LEVEL, z, size }); return true; };
+  player.onJump = () => { splash(0.5); events.emit('jump', footing()); };
+  player.onLand = (speed) => { if (splash(speed > 8 ? 1 : 0.6)) return; if (smash.attack?.kind !== 'slam') events.emit('land', { ...footing(), speed }); };
+  animator.onStep = () => { if (!splash(0.25)) events.emit('step', footing()); };
   events.on('impact', ({ point, dirX, dirZ, final, source, radius }) => {
     const big = final && radius > 1.05;
     if (source === 'chain') { if (big) camera.kick(dirX, dirZ, 0.3); return; }
     if (source === 'run') { camera.kick(dirX, dirZ, 0.2); return; }
+    if (source === 'ball') { camera.kick(dirX, dirZ, big ? 0.6 : 0.35); camera.watch(point.x, point.z); return; }
     camera.watch(point.x + dirX * 1.5, point.z + dirZ * 1.5);
     if (source === 'slam') return; // the slam itself has already shaken everything
     freeze = big ? tuning.smash.bigHitStop : tuning.smash.hitStop;
@@ -103,6 +113,8 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     fragments.clear();
     fx.stopFountains();
     for (const object of objects) object.reset();
+    for (const ball of balls) ball.goHome();
+    trampolines.reset();
     player.reset();
     camera.snap(player.position);
   }
@@ -122,11 +134,13 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
 
   function step(): void {
     smash.step(input, player);
+    trampolines.step(input, player, smash.attack);
     player.step(input, smash.drive);
     trample();
     world.step();
     fragments.step(player);
     chain.step();
+    for (const ball of balls) ball.step(player, objects);
     let rebuilding = objects.reduce((n, o) => n + (o.state === 'rebuilding' ? 1 : 0), 0);
     for (const object of objects) {
       const before = object.state;
@@ -148,7 +162,10 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       for (let i = clock.advance(played); i > 0 && freeze === 0; i--) step();
 
       player.view(clock.alpha, view);
-      view.y += groundHeight(view.x, view.z);
+      trampolines.render(played, view);
+      view.y += groundHeight(view.x, view.z) + trampolines.lift(view.x, view.z);
+      for (const ball of balls) ball.render(clock.alpha, played);
+      crabs.update(played, view);
       fragments.render(clock.alpha);
       for (const object of objects) object.render(dt);
       buster.mesh.position.set(view.x, view.y, view.z);
@@ -171,6 +188,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     warm(visible) {
       fx.warm(visible);
       seeThrough.warm(visible);
+      for (const mesh of [crabs.mesh, ...trampolines.meshes, ...balls.map((b) => b.mesh)]) { mesh.visible = true; mesh.frustumCulled = !visible; }
       if (visible) scene.add(samples); else samples.removeFromParent();
       // One broken object of every kind uploads all the parts; they share their shapes with the others.
       const seen = new Set<unknown>();
@@ -186,6 +204,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       }
       return { bodies: world.bodies.len(), colliders: world.colliders.len(), fragments: fragments.activeCount, objects: objects.length, destroyed, byKind, states, rescues };
     },
+    place(x, z) { player.place(x, z); camera.snap(player.position); },
     dispose() {
       detachKeyboard();
       detachAudio();

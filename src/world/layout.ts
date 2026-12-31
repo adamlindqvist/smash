@@ -1,6 +1,6 @@
 import { clamp } from '../core/math';
 
-/** The town is 35 x 35 units, with a forest as wide and almost as deep to the north. +x is east, +z is south, towards the camera. */
+/** The town is 35 x 35 units, with a forest as wide and almost as deep to the north and a beach to the east. +x is east, +z is south, towards the camera. */
 export const HALF_SIZE = 17.5;
 /** Hedges stand on this line. */
 export const HEDGE_LINE = 17;
@@ -8,6 +8,8 @@ export const HEDGE_LINE = 17;
 export const FOREST_LINE = -49;
 /** The gap in that hedge where the trail goes through, straight up from the zebra crossing. */
 export const opening = { x: -4.1, halfWidth: 1.9 };
+/** The gap in the eastern hedge, by the corner of the road, where the path to the beach goes through. */
+export const beachOpening = { z: 10.5, halfWidth: 1.9 };
 export const LAWN_HEIGHT = 0.14;
 export const KERB_WIDTH = 0.4;
 
@@ -43,26 +45,53 @@ export const TRAIL_HALF_WIDTH = 1.15;
 export const trails: readonly (readonly Point[])[] = [
   curve([[-4.1, -10.12], [-4.1, -13.5], [-4.1, -17], [-3.4, -20.5], [-1.6, -24], [-0.4, -27], [0.2, -30.4]], false),
   curve([[-1.6, -24], [4.5, -24.4], [10, -27], [11.6, -32.5], [9, -38], [3.4, -41.4], [-3.4, -42], [-9.4, -39.2], [-11.6, -33.4], [-8.4, -27]], true),
+  // From the corner of the road out to the beach.
+  curve([[9.75, 9.0], [12.2, 10.2], [15, 10.5], [17.4, 10.5]], false),
 ];
 
+/** How far out he can wade before the row of buoys. */
+export const BUOY_LINE = 37;
+/** The surface of the sea. Buster's floor is at 0, so loose pieces float at the surface by themselves. */
+export const WATER_LEVEL = 0.03;
+/** Where the sea begins, for every z: a gently winding line. */
+export const shoreline = (z: number) => 32 + 0.8 * Math.sin(z * 0.34) + 0.5 * Math.sin(z * 0.15 + 1);
+/** Distance from the water's edge, positive out at sea. */
+export const seaDistance = (x: number, z: number) => x - shoreline(z);
+export const isBeach = (x: number, z: number) => x > HEDGE_LINE && z >= -HEDGE_LINE;
+export const isSea = (x: number, z: number) => isBeach(x, z) && seaDistance(x, z) > 0;
+
+/** A walk of planks across the sand, past the ice cream and up to the lighthouse. */
+export const boardwalk: readonly Point[] = curve([[17.2, 10.5], [20.4, 10.3], [23.6, 9.0], [25.4, 6.0], [25.2, 2.2], [24.3, -1.8], [24.7, -5.8], [26.4, -9.2]], false);
+export const BOARDWALK_HALF_WIDTH = 0.85;
+
 /** Distance to the edge of the nearest trail: negative on it. */
-export function trailDistance(x: number, z: number): number {
+export const trailDistance = (x: number, z: number) => Math.min(...trails.map((points) => distanceTo(points, x, z))) - TRAIL_HALF_WIDTH;
+export const boardwalkDistance = (x: number, z: number) => distanceTo(boardwalk, x, z) - BOARDWALK_HALF_WIDTH;
+
+function distanceTo(points: readonly Point[], x: number, z: number): number {
   let nearest = Infinity;
-  for (const points of trails) for (let i = 1; i < points.length; i++) {
+  for (let i = 1; i < points.length; i++) {
     const [ax, az] = points[i - 1]!, [bx, bz] = points[i]!, dx = bx - ax, dz = bz - az;
     const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     nearest = Math.min(nearest, Math.hypot(x - ax - dx * t, z - az - dz * t));
   }
-  return nearest - TRAIL_HALF_WIDTH;
+  return nearest;
+}
+
+/** The sand slopes into the water, down to knee depth. */
+export function beachHeight(x: number, z: number): number {
+  const t = clamp((seaDistance(x, z) + 2) / 6.5, 0, 1);
+  return LAWN_HEIGHT - 0.52 * t * t * (3 - 2 * t);
 }
 
 /** Height of the ground. The kerb is a short, gentle rise. */
 export function groundHeight(x: number, z: number): number {
+  if (isBeach(x, z)) return beachHeight(x, z);
   const t = clamp(roadDistance(x, z) / 0.35, 0, 1);
   return LAWN_HEIGHT * t * t * (3 - 2 * t);
 }
-/** Like `groundHeight`, but on top of the lawn's studs: where flat effects are drawn. */
-export const surfaceHeight = (x: number, z: number) => groundHeight(x, z) + (roadDistance(x, z) > KERB_WIDTH && trailDistance(x, z) > 0 ? 0.09 : 0);
+/** Like `groundHeight`, but on top of the lawn's studs and of the water: where flat effects are drawn. */
+export const surfaceHeight = (x: number, z: number) => isBeach(x, z) ? Math.max(groundHeight(x, z) + 0.02, WATER_LEVEL + 0.02) : groundHeight(x, z) + (roadDistance(x, z) > KERB_WIDTH && trailDistance(x, z) > 0 ? 0.09 : 0);
 
 export interface PathPoint { x: number; z: number; yaw: number }
 

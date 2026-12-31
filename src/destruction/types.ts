@@ -30,7 +30,8 @@ export interface StageDef {
 
 export type ObjectKind =
   | 'car' | 'house' | 'tree' | 'lamp' | 'hydrant' | 'fence' | 'bricks'
-  | 'pine' | 'bush' | 'rock' | 'stump' | 'logs' | 'mushroom' | 'sign';
+  | 'pine' | 'bush' | 'rock' | 'stump' | 'logs' | 'mushroom' | 'sign'
+  | 'lighthouse' | 'kiosk' | 'palm' | 'parasol' | 'chair' | 'castle' | 'bucket' | 'boat';
 
 /** Everything the destruction system needs to know about a kind of object. New kinds are data, not code. */
 export interface DestructibleDef {

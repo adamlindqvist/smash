@@ -42,8 +42,8 @@ export function planForest(): { objects: Placement[]; scenery: SceneryPlan } {
   const red = createMushroomDef(c.apple), orange = createMushroomDef(c.orange);
 
   // One sign on each side of the hedge. Both face south, because that is where the camera always is.
-  add(createSignDef('forest'), -5.8, -10.9, 0);
-  add(createSignDef('town'), -1.2, -19.0, -0.2);
+  add(createSignDef('forest', 'right'), -5.8, -10.9, 0);
+  add(createSignDef('town', 'down'), -1.2, -19.0, -0.2);
   add(createGiantTreeDef(), GLADE.x, GLADE.z, 0.35);
   // Around the giant: things to run through, and a boulder on either side.
   add(boulder, -3.4, -31.6, 0.5);

@@ -7,6 +7,8 @@ import type { DestructibleDef, Spot } from '../destruction/types';
 import type { SceneryPlan } from './scenery';
 
 export interface Placement { def: DestructibleDef; spots: Spot[] }
+/** Toys that are played with rather than smashed. */
+export interface Toys { crabs: { x: number; z: number }[]; trampolines: { x: number; z: number }[]; balls: { x: number; z: number; colors: readonly number[] }[] }
 
 const SOUTH = 0, EAST = Math.PI / 2, WEST = -Math.PI / 2, NORTH = Math.PI;
 const at = (x: number, z: number, yaw = 0): Spot => ({ x, z, yaw });
@@ -25,7 +27,7 @@ const fenceRow = (x: number, z: number, count: number, yaw = 0): Spot[] =>
  * The town, placed by hand. Tall things stand north and east of where he runs, so they are behind him
  * as seen from the camera; the south and west are kept low and open.
  */
-export function planTown(): { objects: Placement[]; scenery: SceneryPlan } {
+export function planTown(): { objects: Placement[]; scenery: SceneryPlan; toys: Toys } {
   const objects: Placement[] = [];
   const add = (def: DestructibleDef, ...places: Spot[]) => { for (const spot of places) objects.push({ def, spots: [spot] }); };
 
@@ -53,12 +55,14 @@ export function planTown(): { objects: Placement[]; scenery: SceneryPlan } {
 
   return {
     objects,
+    // Both can be seen from where he starts.
+    toys: { crabs: [], trampolines: [{ x: -1.5, z: -2.7 }], balls: [{ x: -6.9, z: -5.0, colors: [c.carRed, c.yellow, c.blue] }] },
     scenery: {
       paving: [
         { x: -9, z: -11.1, yaw: SOUTH, length: 1.0 }, { x: 0.6, z: -11.1, yaw: SOUTH, length: 1.0 }, { x: 12.0, z: 0.2, yaw: WEST + NORTH, length: 0.2 },
       ],
       flowers: [
-        [-12.4, -15.4], [-5.9, -16.0], [-2.4, -15.9], [3.9, -15.6], [8.6, -11.4], [8.6, -15.8], [15.4, -8.6], [15.3, 10.4], [12.4, 13.6], [5.4, 13.2], [0.6, 15.2], [-5.6, 14.6],
+        [-12.4, -15.4], [-5.9, -16.0], [-2.4, -15.9], [3.9, -15.6], [8.6, -11.4], [8.6, -15.8], [15.4, -8.6], [15.4, 14.2], [12.4, 13.6], [5.4, 13.2], [0.6, 15.2], [-5.6, 14.6],
         [-11.8, 15.0], [-15.2, 3.6], [-15.4, -7.6], [-5.6, -3.0], [2.2, -2.6], [5.4, 3.6], [-2.0, 4.2], [15.6, 4.6],
       ],
       covered: (x, z) => HOUSES.some((h) => {

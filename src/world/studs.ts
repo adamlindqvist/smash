@@ -3,7 +3,7 @@ import { lathe } from '../render/geometry';
 
 export const STUD_SPACING = 0.34;
 /** Chunks farther from the camera than this use the simple stud; the difference cannot be seen there. */
-const DETAIL_DISTANCE = 15.5;
+const DETAIL_DISTANCE = 11.5;
 
 /** Open-bottomed stud whose base is darker: a baked contact shadow, so studs need no real one. */
 function studGeometry(detailed: boolean): THREE.BufferGeometry {

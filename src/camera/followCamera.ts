@@ -1,9 +1,11 @@
 import type * as THREE from 'three';
 import { clamp, damp } from '../core/math';
 import { tuning } from '../config/tuning';
+import { viewLimits } from '../world/bounds';
 import { cameraOffset } from './cameraOffset';
 
-const f = tuning.follow;
+const f = tuning.follow, JUMP = tuning.player.jumpHeight + 0.2;
+const heightFor = (y: number) => f.height + Math.min(y, JUMP) * f.verticalShare + Math.max(0, y - JUMP) * f.highShare;
 
 /** Glides after Buster and looks a little ahead of him. Never turns. */
 export class FollowCamera {
@@ -33,7 +35,7 @@ export class FollowCamera {
     this.interest.left = 0;
     this.zoom = this.zoomNow = 0;
     this.focus.x = target.x;
-    this.focus.y = f.height + target.y * f.verticalShare;
+    this.focus.y = heightFor(target.y);
     this.focus.z = target.z;
   }
 
@@ -51,9 +53,10 @@ export class FollowCamera {
     }
     this.ahead.x = damp(this.ahead.x, wantX, f.lookAheadRate, dt);
     this.ahead.z = damp(this.ahead.z, wantZ, f.lookAheadRate, dt);
-    this.focus.x = damp(this.focus.x, clamp(target.x + this.ahead.x, f.limits.minX, f.limits.maxX), f.positionRate, dt);
-    this.focus.y = damp(this.focus.y, f.height + target.y * f.verticalShare, f.positionRate, dt);
-    this.focus.z = damp(this.focus.z, clamp(target.z + this.ahead.z, f.limits.minZ, f.limits.maxZ), f.positionRate, dt);
+    const limits = viewLimits(target.x, target.z);
+    this.focus.x = damp(this.focus.x, clamp(target.x + this.ahead.x, limits.minX, limits.maxX), f.positionRate, dt);
+    this.focus.y = damp(this.focus.y, heightFor(target.y), f.positionRate, dt);
+    this.focus.z = damp(this.focus.z, clamp(target.z + this.ahead.z, limits.minZ, limits.maxZ), f.positionRate, dt);
   }
 
   /** Places the camera. Runs in real time, so the jolt is felt during hit stop too. */

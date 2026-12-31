@@ -30,7 +30,7 @@ test('half an hour of wild play leaves memory, graphics and physics unchanged', 
   const cdp = await page.context().newCDPSession(page);
   const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6; };
   const play = (minutes: number) => page.evaluate(async (n) => {
-    for (let i = 0; i < n * 6; i++) { window.__fastForward!(10, true); await new Promise(requestAnimationFrame); }
+    for (let i = 0; i < n * 6; i++) { if (i % 6 === 0) { const [x, z] = ([[-4.2, -7.4], [25, 5], [-1.6, -24], [27, -8]] as const)[(i / 6) % 4]!; window.__place!(x, z); } window.__fastForward!(10, true); await new Promise(requestAnimationFrame); }
     await new Promise(requestAnimationFrame);
   }, minutes);
 
@@ -39,7 +39,9 @@ test('half an hour of wild play leaves memory, graphics and physics unchanged', 
   await play(25);
   const after = { ...(await info(page)), heap: await heap() };
   console.log(`heap ${before.heap.toFixed(1)} -> ${after.heap.toFixed(1)} MB, geometries ${before.geometries} -> ${after.geometries}, bodies ${before.stats.bodies} -> ${after.stats.bodies}, rescues ${after.stats.rescues}, smashed ${JSON.stringify(after.stats.byKind)}`);
-  for (const kind of ['car', 'house', 'tree', 'lamp', 'hydrant', 'fence', 'bricks', 'pine', 'rock', 'bush', 'stump', 'logs', 'mushroom'] as const) expect(after.stats.byKind[kind], kind).toBeGreaterThan(8);
+  for (const kind of ['car', 'house', 'tree', 'lamp', 'hydrant', 'fence', 'bricks', 'pine', 'rock', 'bush', 'stump', 'logs', 'mushroom', 'palm', 'parasol', 'chair', 'castle', 'bucket'] as const) expect(after.stats.byKind[kind], kind).toBeGreaterThan(8);
+  // There is only one of each of these, and the bot does not go looking for them.
+  for (const kind of ['lighthouse', 'kiosk', 'boat'] as const) expect(after.stats.byKind[kind], kind).toBeGreaterThan(0);
   expect(after.geometries).toBe(before.geometries);
   expect(after.textures).toBe(before.textures);
   expect(after.stats.bodies).toBe(before.stats.bodies);

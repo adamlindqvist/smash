@@ -4,14 +4,14 @@ import type { Emitter } from '../core/events';
 import type { ObjectKind } from '../destruction/types';
 import type { FragmentPool } from '../destruction/fragments';
 import type { Materials } from '../render/materials';
-import { surfaceHeight } from '../world/layout';
+import { HEDGE_LINE, isSea, surfaceHeight, WATER_LEVEL } from '../world/layout';
 import { Bursts } from './burst';
 import { Debris, Drops, Dust, Leaves } from './particles';
 import { Rings } from './rings';
 import { Trails } from './trails';
 
 /** What sheds leaves, and what is tall enough for a big effect although it stands on a small foot. */
-const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp']);
+const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush', 'palm']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp', 'palm', 'parasol']);
 
 const TAU = Math.PI * 2, TRAIL_TIME = 0.42, DROPS_PER_SECOND = 75;
 
@@ -26,8 +26,10 @@ export class FxSystem {
   private readonly trails: Trails;
   private readonly fountains: { x: number; y: number; z: number; left: number; owed: number }[] = [];
   private mirrored = false;
+  /** Pieces that already lie in the sea. */
+  private readonly dipped = new WeakSet<THREE.Object3D>();
 
-  constructor(scene: THREE.Scene, materials: Materials, events: Emitter) {
+  constructor(scene: THREE.Scene, materials: Materials, private readonly events: Emitter) {
     const toCamera = cameraOffset.clone().normalize();
     const facing = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(toCamera, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
     this.bursts = new Bursts(scene, facing);
@@ -42,12 +44,12 @@ export class FxSystem {
 
   private listen(events: Emitter): void {
     events.on('impact', ({ point: p, dirX, dirZ, final, source, kind, bits, radius }) => {
-      const floor = surfaceHeight(p.x, p.z), own = source === 'fist' || source === 'slam', small = radius < 1.05 && !TALL.has(kind);
+      const floor = surfaceHeight(p.x, p.z), own = source === 'fist' || source === 'slam' || source === 'ball', small = radius < 1.05 && !TALL.has(kind);
       if (source === 'fist') {
         this.mirrored = !this.mirrored;
         this.bursts.show(p.x, p.y + 0.1, p.z, final && !small ? 1.35 : 1.05, this.mirrored);
         this.rings.show(p.x + dirX * 0.6, floor + 0.05, p.z + dirZ * 0.6, final && !small ? 4.2 : 2.9, final ? 0.55 : 0.45);
-      } else if (source === 'chain' && !small) this.bursts.show(p.x, p.y + 0.1, p.z, 0.75, !this.mirrored);
+      } else if ((source === 'chain' || source === 'ball') && !small) this.bursts.show(p.x, p.y + 0.1, p.z, 0.75, !this.mirrored);
       const amount = small ? 7 : final ? 22 : 12;
       if (LEAFY.has(kind)) {
         this.leaves.shed(small ? 14 : final ? 34 : 20, p.x + dirX * 0.45, p.y + (small ? 0.3 : 1.1), p.z + dirZ * 0.45, small ? 0.5 : 0.9, dirX, dirZ, floor, bits);
@@ -73,6 +75,20 @@ export class FxSystem {
       this.rings.show(x, floor + 0.05, z, 1.6, 0.32);
       for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; this.dust.puff(x + Math.cos(a) * 0.5, floor, z + Math.sin(a) * 0.5, 0.17, Math.cos(a) * 4, Math.sin(a) * 4, 3); }
     });
+    events.on('bounce', ({ x, z, strength }) => {
+      const y = surfaceHeight(x, z) + 0.36;
+      this.rings.show(x, y, z, 2.2 + 1.6 * strength, 0.45);
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU; this.dust.puff(x + Math.cos(a) * 1.3, y - 0.3, z + Math.sin(a) * 1.3, 0.15, Math.cos(a) * 3.5, Math.sin(a) * 3.5, 2); }
+    });
+    events.on('ball', ({ x, y, z, strength }) => {
+      if (strength < 0.9) return; // only a real punch
+      this.mirrored = !this.mirrored;
+      this.bursts.show(x, y + 0.1, z, 1, this.mirrored);
+    });
+    events.on('splash', ({ x, y, z, size }) => {
+      this.drops.splash(Math.round(5 + 19 * size * size), x, y, z, 0.45 + 0.55 * size);
+      this.rings.show(x, y + 0.04, z, 0.9 + 1.7 * size, 0.4 + 0.25 * size);
+    });
     events.on('jump', ({ x, z }) => { for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; this.dust.puff(x + Math.cos(a) * 0.35, surfaceHeight(x, z), z + Math.sin(a) * 0.35, 0.13, Math.cos(a) * 2.6, Math.sin(a) * 2.6, 2); } });
     events.on('step', ({ x, z }) => this.dust.puff(x, surfaceHeight(x, z), z, 0.1, 0, 0, 2));
     events.on('rebuild', ({ x, z, size }) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; this.dust.puff(x + Math.cos(a) * size * 0.8, surfaceHeight(x, z), z + Math.sin(a) * size * 0.8, 0.16, Math.cos(a) * 2, Math.sin(a) * 2, 3); } });
@@ -84,7 +100,13 @@ export class FxSystem {
 
   /** `dt` is real time. `moving` is false during hit stop. */
   update(dt: number, moving: boolean, fragments: FragmentPool): void {
-    if (moving) fragments.forEachFlying((mesh, age) => { if (age < TRAIL_TIME) this.trails.feed(mesh, mesh.position, 0.075, 0.85); });
+    if (moving) fragments.forEachFlying((mesh, age) => {
+      if (age < TRAIL_TIME) this.trails.feed(mesh, mesh.position, 0.075, 0.85);
+      if (mesh.position.x < HEDGE_LINE) return;
+      const { x, y, z } = mesh.position, under = y < WATER_LEVEL + 0.3 && isSea(x, z);
+      if (!under) this.dipped.delete(mesh);
+      else if (!this.dipped.has(mesh)) { this.dipped.add(mesh); this.events.emit('splash', { x, y: WATER_LEVEL, z, size: 0.45 }); }
+    });
     for (let i = this.fountains.length - 1; i >= 0; i--) {
       const f = this.fountains[i]!;
       f.left -= dt;

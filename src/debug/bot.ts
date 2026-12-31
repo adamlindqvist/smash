@@ -1,6 +1,6 @@
 import { tuning } from '../config/tuning';
 import type { InputState } from '../input/inputState';
-import { area } from '../world/bounds';
+import { area, isInside } from '../world/bounds';
 
 const { yaw } = tuning.camera;
 
@@ -17,8 +17,10 @@ export class Bot {
   update(dt: number, at: { x: number; z: number }): void {
     const { goal, input } = this, distance = Math.hypot(goal.x - at.x, goal.z - at.z);
     if ((goal.left -= dt) < 0 || distance < 1) {
-      goal.x = area.minX + this.random() * (area.maxX - area.minX);
-      goal.z = area.minZ + this.random() * (area.maxZ - area.minZ);
+      do {
+        goal.x = area.minX + this.random() * (area.maxX - area.minX);
+        goal.z = area.minZ + this.random() * (area.maxZ - area.minZ);
+      } while (!isInside(goal.x, goal.z));
       goal.left = 1 + this.random() * 4;
     }
     const dx = (goal.x - at.x) / (distance || 1), dz = (goal.z - at.z) / (distance || 1);

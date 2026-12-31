@@ -51,6 +51,21 @@ export const tuning = {
     hitStop: 0.05,
     bigHitStop: 0.075,
   },
+  /** Run onto it and he flies. Heights in units; an ordinary jump is 1.6. */
+  trampoline: { radius: 1.05, height: 3.5, slamHeight: 4.7, dwell: 0.1, dip: 0.2, fading: 0.72 },
+  ball: {
+    radius: 0.8,
+    punchSpeed: 13,
+    /** Speed when he runs into it, as a share of his own. */
+    push: 1.25,
+    maxSpeed: 15.5,
+    /** Slower than this it is harmless. Sturdy things take a little more. */
+    breakSpeed: 5,
+    /** Pushed against a wall for this long, it hops over him. */
+    stuckTime: 0.4,
+    /** Loose pieces do not stop it for this long after it has broken something. */
+    passTime: 0.45,
+  },
   chain: {
     /** Pieces set loose by pieces set loose by Buster can still break things; after that it stops. */
     maxGeneration: 2,
@@ -59,7 +74,7 @@ export const tuning = {
   },
   fragments: {
     /** Rigid bodies created at start; there are never more. */
-    capacity: 64,
+    capacity: 56,
     maxSpeed: 15,
     shrinkTime: 0.35,
     /** Speed given to a loose piece he runs into, on top of his own. */
@@ -82,10 +97,11 @@ export const tuning = {
     positionRate: 9,
     /** How much of a jump the camera follows: a little, so jumps read as high. */
     verticalShare: 0.35,
+    /** Above an ordinary jump it follows more closely, so that he stays in the picture on the trampoline. */
+    highShare: 0.62,
     lookAheadTime: 0.2,
     maxLookAhead: 1.2,
     lookAheadRate: 2.6,
-    /** The view stops here, so the bare edge of the world stays out of the picture. */
     /** After a hit the view drifts this far towards the wreck, for this long. */
     maxInterest: 1.9,
     interestTime: 2.6,
@@ -93,6 +109,5 @@ export const tuning = {
     shakeTime: 0.25,
     /** Share of the distance the camera backs off when something falls apart. */
     zoomOut: 0.06,
-    limits: { minX: -13.2, maxX: 13.2, minZ: -45, maxZ: 13 },
   },
 } as const;

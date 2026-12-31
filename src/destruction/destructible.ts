@@ -13,7 +13,7 @@ import type { LooseBricks } from './looseBricks';
 import type { DestructibleDef, LaunchDef, PartDef, Spot, StageDef } from './types';
 
 const STEP = tuning.physics.step, PLAYER_ROOM = tuning.player.radius + 0.25;
-/** An object that was just hit cannot be hit again by flying pieces for this long. */
+/** An object that was just hit cannot be hit again by flying pieces or the ball for this long. */
 const CHAIN_PAUSE = 0.5;
 /** Something damaged and then left alone mends itself after this many seconds, once Buster is this far away. */
 const MEND_AFTER = 14, MEND_DISTANCE = 3;
@@ -87,7 +87,7 @@ export class Destructible {
         mesh.add(pane);
       }
       // Small loose parts go without a shadow; it would cost as much as that of a whole car.
-      const castsShadow = mesh.castShadow = sizeOf(part.geometry) > 1;
+      const castsShadow = mesh.castShadow = sizeOf(part.geometry) > 1.15;
       return { def: part, mesh, attached: true, castsShadow };
     });
     this.radius = Math.hypot(def.size.x, def.size.z) / 2;
@@ -142,7 +142,7 @@ export class Destructible {
 
   /** Takes a blow. Returns false if there was nothing left to hit. */
   hit(hit: Hit): boolean {
-    if (!this.canBeHit || (hit.source === 'chain' && this.sinceHit < CHAIN_PAUSE)) return false;
+    if (!this.canBeHit || ((hit.source === 'chain' || hit.source === 'ball') && this.sinceHit < CHAIN_PAUSE)) return false;
     const { stages } = this.def, y = groundHeight(this.spot.x, this.spot.z) + this.def.hitHeight;
     this.showParts();
     this.sinceHit = 0;

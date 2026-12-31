@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { palette as c } from '../config/palette';
 import { castSimpleShadow, cylinder, lathe, nub, roundedBox, Sculpt, slab, sphere } from '../render/geometry';
 import type { Materials } from '../render/materials';
-import { alongLoop, FOREST_LINE, HALF_SIZE, HEDGE_LINE, KERB_WIDTH, LAWN_HEIGHT, loop, opening, roadDistance, TRAIL_HALF_WIDTH, trailDistance, trails } from './layout';
+import { alongLoop, beachHeight, beachOpening, boardwalk, BOARDWALK_HALF_WIDTH, boardwalkDistance, BUOY_LINE, FOREST_LINE, groundHeight, HALF_SIZE, HEDGE_LINE, KERB_WIDTH, LAWN_HEIGHT, loop, opening, roadDistance, seaDistance, TRAIL_HALF_WIDTH, trailDistance, trails } from './layout';
+import { createSea } from './sea';
 import { STUD_SPACING, StudField, type Stud } from './studs';
 
 const FAR = 70, UP: [number, number, number] = [-Math.PI / 2, 0, 0];
@@ -27,7 +28,7 @@ function road(s: Sculpt): void {
 
 function lawns(s: Sculpt): void {
   const inner = new THREE.Shape(outline(-loop.halfWidth - 0.1));
-  const outer = new THREE.Shape([[-FAR, -FAR], [FAR, -FAR], [FAR, HEDGE_LINE], [-FAR, HEDGE_LINE]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const outer = new THREE.Shape([[-FAR, -FAR], [HEDGE_LINE, -FAR], [HEDGE_LINE, HEDGE_LINE], [-FAR, HEDGE_LINE]].map(([x, y]) => new THREE.Vector2(x, y)));
   outer.holes.push(new THREE.Path(outline(loop.halfWidth + 0.1)));
   for (const shape of [inner, outer]) s.put(new THREE.ShapeGeometry(shape), c.lawn, { at: [0, LAWN_HEIGHT, 0], rotate: UP });
 }
@@ -41,7 +42,8 @@ const PLATE = 4 * STUD_SPACING;
  */
 function forestFloor(s: Sculpt, studs: Stud[]): void {
   const north = FOREST_LINE - 45;
-  s.put(new THREE.PlaneGeometry(2 * FAR, -HEDGE_LINE - north), c.mossSeam, { at: [0, LAWN_HEIGHT - 0.012, (north - HEDGE_LINE) / 2], rotate: UP });
+  const east = 29; // from there on it is sand and sea
+  s.put(new THREE.PlaneGeometry(FAR + east, -HEDGE_LINE - north), c.mossSeam, { at: [(east - FAR) / 2, LAWN_HEIGHT - 0.012, (north - HEDGE_LINE) / 2], rotate: UP });
   const plate = new THREE.PlaneGeometry(PLATE - 0.025, PLATE - 0.025), shades = [c.moss, c.mossLight, c.moss, c.mossDark];
   const columns = Math.ceil(24 / PLATE), rows = Math.ceil((-HEDGE_LINE - FOREST_LINE + 7) / PLATE);
   for (let i = -columns; i < columns; i++) for (let j = 0; j < rows; j++) {
@@ -53,6 +55,48 @@ function forestFloor(s: Sculpt, studs: Stud[]): void {
       const sx = x + (a - 1.5) * STUD_SPACING, sz = z + (b - 1.5) * STUD_SPACING;
       if (trailDistance(sx, sz) > 0.2) studs.push({ x: sx, y: LAWN_HEIGHT - 0.005, z: sz, color });
     }
+  }
+}
+
+/** A level sheet with the given corners, each at the height of the ground. */
+function sheet(xs: readonly number[], zs: readonly number[], lift: number, height = groundHeight): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(1, 1, xs.length - 1, zs.length - 1), p = g.attributes.position!, normal = g.attributes.normal!;
+  zs.forEach((z, j) => xs.forEach((x, i) => { p.setXYZ(j * xs.length + i, x, height(x, z) + lift, z); normal.setXYZ(j * xs.length + i, 0, 1, 0); }));
+  return g;
+}
+const steps = (from: number, to: number, count: number) => Array.from({ length: count + 1 }, (_, i) => from + ((to - from) * i) / count);
+
+/** The beach: square plates like the forest floor, but of sand, sloping into the water. */
+function sand(s: Sculpt, studs: Stud[]): void {
+  const L = HEDGE_LINE, south = L + 9, columns = Math.ceil((BUOY_LINE + 2 - L) / PLATE), rows = Math.ceil((south + L) / PLATE), shades = [c.sandLight, c.sandPale, c.sandLight, c.sand];
+  s.put(sheet(steps(L, L + columns * PLATE, columns), steps(-L, -L + rows * PLATE, rows), -0.012), c.sandDark);
+  // The shore goes on past the end of the beach, behind the woods.
+  s.put(sheet([28.5, 30, 32, 34, 38], steps(-80, -L, 24), 0, beachHeight), c.sandLight);
+  const inset = 0.0125;
+  for (let i = 0; i < columns; i++) for (let j = 0; j < rows; j++) {
+    const x = L + i * PLATE, z = -L + j * PLATE, middle = [x + PLATE / 2, z + PLATE / 2] as const;
+    if (seaDistance(...middle) > 2.5) continue; // under water
+    const color = shades[(i * 7 + j * 13 + i * j * 3) % shades.length]!, patch = Math.sin(i * 1.1 + j * 0.45) + Math.sin(j * 0.7 - i * 0.5 + 1) + Math.sin(i * 2.7 + j * 3.4) * 0.6;
+    s.put(sheet([x + inset, x + PLATE - inset], [z + inset, z + PLATE - inset], 0), color);
+    if (patch < 0.75 || seaDistance(...middle) > -2.8 || z > L) continue;
+    for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) {
+      const sx = middle[0] + (a - 1.5) * STUD_SPACING, sz = middle[1] + (b - 1.5) * STUD_SPACING;
+      if (boardwalkDistance(sx, sz) > 0.2) studs.push({ x: sx, y: groundHeight(sx, sz) - 0.005, z: sz, color });
+    }
+  }
+}
+
+/** Planks from the path to the lighthouse, no two quite alike. */
+function planks(s: Sculpt): void {
+  const width = 0.4, plank = [0, 0.1, -0.08].map((extra) => roundedBox(width - 0.05, 0.08, 2 * BOARDWALK_HALF_WIDTH + extra, 0.02)), shades = [c.plank, c.plankLight, c.plank, c.plankDark];
+  let travelled = 0, n = 0;
+  for (let i = 1; i < boardwalk.length; i++) {
+    const [ax, az] = boardwalk[i - 1]!, [bx, bz] = boardwalk[i]!, length = Math.hypot(bx - ax, bz - az);
+    for (; travelled < length; travelled += width, n++) {
+      const t = travelled / length;
+      s.put(plank[n % 3]!, shades[(n * 5 + (n >> 2)) % 4]!, { at: [ax + (bx - ax) * t, LAWN_HEIGHT + 0.03, az + (bz - az) * t], rotate: [0, -Math.atan2(bz - az, bx - ax) + Math.sin(n * 2.3) * 0.02, 0] });
+    }
+    travelled -= length;
   }
 }
 
@@ -90,7 +134,7 @@ function trail(flat: Sculpt, corner: Corner): void {
   });
 }
 
-/** Picks the mesh a piece belongs to. The world is cut into eight, so that what is out of view costs nothing. */
+/** Picks the mesh a piece belongs to. The world is cut into parts, so that what is out of view costs nothing. */
 type Corner = (x: number, z: number) => Sculpt;
 
 function kerbs(corner: Corner): void {
@@ -114,29 +158,31 @@ const onPaving = (paths: readonly Paving[], x: number, z: number) => paths.some(
   return Math.abs(across) < 0.78 && along > -0.2 && along < p.length + 0.35;
 });
 
-interface Hedge { from: readonly [number, number]; to: readonly [number, number]; wild?: boolean; gap?: { at: number; halfWidth: number } }
+interface Hedge { from: readonly [number, number]; to: readonly [number, number]; kind?: 'wild' | 'rocky'; gap?: { at: number; halfWidth: number } }
 const L = HEDGE_LINE, F = FOREST_LINE;
 const HEDGES: readonly Hedge[] = [
   { from: [-L, -L], to: [L, -L], gap: { at: opening.x + L, halfWidth: opening.halfWidth } },
-  { from: [-L, -L], to: [-L, L] }, { from: [-L, L], to: [L, L] }, { from: [L, -L], to: [L, L] },
-  { from: [-L, F], to: [L, F], wild: true }, { from: [-L, F], to: [-L, -L - 0.7], wild: true }, { from: [L, F], to: [L, -L - 0.7], wild: true },
+  { from: [-L, -L], to: [-L, L] }, { from: [-L, L], to: [L, L] }, { from: [L, -L], to: [L, L], gap: { at: beachOpening.z + L, halfWidth: beachOpening.halfWidth } },
+  { from: [-L, F], to: [L, F], kind: 'wild' }, { from: [-L, F], to: [-L, -L - 0.7], kind: 'wild' }, { from: [L, F], to: [L, -L - 0.7], kind: 'wild' },
+  { from: [L + 0.7, -L], to: [BUOY_LINE, -L], kind: 'rocky' }, { from: [L + 0.7, L], to: [BUOY_LINE, L], kind: 'rocky' },
 ];
 
-/** Low brick hedges mark the edge of the world and divide town from forest. One mesh for each, so hidden ones cost nothing. */
+/** Low brick hedges mark the edge of the world and divide town from forest and beach. One mesh for each, so hidden ones cost nothing. */
 function hedges(studs: Stud[]): Sculpt[] {
   const heights = [0.55, 0.75, 0.55, 0.95, 0.65], step = 0.735;
-  return HEDGES.map(({ from, to, wild, gap }, side) => {
+  return HEDGES.map(({ from, to, kind, gap }, side) => {
     const s = new Sculpt(), dx = to[0] - from[0], dz = to[1] - from[1], length = Math.hypot(dx, dz), count = Math.round(length / step);
-    // In the forest there are mossy stones among the leaves.
-    const shades = wild ? [c.pine, c.rock, c.hedge, c.pineLight, c.rockDark, c.hedge, c.pine] : [c.hedge, c.hedgeLight, c.hedge];
+    // In the forest there are mossy stones among the leaves, and by the sea nothing but stones.
+    const shades = kind === 'rocky' ? [c.rock, c.rockLight, c.sandDark, c.rockDark, c.rockLight] : kind === 'wild' ? [c.pine, c.rock, c.hedge, c.pineLight, c.rockDark, c.hedge, c.pine] : [c.hedge, c.hedgeLight, c.hedge];
     for (let i = 0; i < count; i++) {
       const d = ((i + 0.5) / count) * length, x = from[0] + (dx * d) / length, z = from[1] + (dz * d) / length, n = i + side * 7;
       const fromGap = gap ? Math.abs(d - gap.at) - gap.halfWidth : Infinity;
       if (fromGap < 0.3) continue;
       // The gap has a taller block on either side, like a gate.
       const h = fromGap < 1.04 ? 1.35 : heights[n % heights.length]!, color = shades[n % shades.length]!;
-      s.put(roundedBox(0.7, h, 0.7, 0.07), color, { at: [x, LAWN_HEIGHT + h / 2, z] });
-      for (const ox of [-0.17, 0.17]) for (const oz of [-0.17, 0.17]) studs.push({ x: x + ox, y: LAWN_HEIGHT + h - 0.004, z: z + oz, color });
+      const base = kind === 'rocky' ? groundHeight(x, z) : LAWN_HEIGHT;
+      s.put(roundedBox(0.7, h, 0.7, 0.07), color, { at: [x, base + h / 2, z] });
+      for (const ox of [-0.17, 0.17]) for (const oz of [-0.17, 0.17]) studs.push({ x: x + ox, y: base + h - 0.004, z: z + oz, color });
     }
     return s;
   });
@@ -189,7 +235,7 @@ function woods(materials: Materials): THREE.InstancedMesh[] {
     return mesh;
   };
   return [
-    row(round, 13, (along, back) => [HEDGE_LINE + back, -15.5 + along], 3.0), row(round, 13, (along, back) => [-HEDGE_LINE - back, -15.5 + along], 3.0),
+    row(round, 5, (along, back) => [25.5 + along, -HEDGE_LINE - back], 1.5), row(round, 13, (along, back) => [-HEDGE_LINE - back, -15.5 + along], 3.0),
     row(pointed, 17, (along, back) => [HEDGE_LINE + back, FOREST_LINE + along], 1.9), row(pointed, 17, (along, back) => [-HEDGE_LINE - back, FOREST_LINE + along], 1.9),
     row(pointed, 24, (along, back) => [-23 + along, FOREST_LINE - back], 1.9),
   ];
@@ -197,19 +243,28 @@ function woods(materials: Materials): THREE.InstancedMesh[] {
 
 export interface SceneryPlan { paving: readonly Paving[]; flowers: readonly (readonly [number, number])[]; covered: (x: number, z: number) => boolean }
 
+export interface Scenery {
+  group: THREE.Group;
+  update(dt: number, camera: THREE.Vector3): void;
+  /** Draws all of it, in view or not, so that nothing has to be prepared the first time it is seen. */
+  warm(visible: boolean): void;
+}
+
 /** Everything that cannot be smashed. */
-export function createScenery(materials: Materials, plan: SceneryPlan): { group: THREE.Group; studs: StudField } {
-  const group = new THREE.Group(), flat = new Sculpt(), corners = Array.from({ length: 8 }, () => new Sculpt()), studs: Stud[] = [];
+export function createScenery(materials: Materials, plan: SceneryPlan): Scenery {
+  const group = new THREE.Group(), flat = new Sculpt(), beach = new Sculpt(), corners = Array.from({ length: 8 }, () => new Sculpt()), studs: Stud[] = [];
   road(flat);
   lawns(flat);
   forestFloor(flat, studs);
-  const corner: Corner = (x, z) => corners[(x > 0 ? 1 : 0) + (z > loop.z ? 0 : z > -HEDGE_LINE ? 2 : z > (FOREST_LINE - HEDGE_LINE) / 2 ? 4 : 6)]!;
+  sand(beach, studs);
+  planks(beach);
+  const corner: Corner = (x, z) => x > HEDGE_LINE ? beach : corners[(x > 0 ? 1 : 0) + (z > loop.z ? 0 : z > -HEDGE_LINE ? 2 : z > (FOREST_LINE - HEDGE_LINE) / 2 ? 4 : 6)]!;
   kerbs(corner);
   trail(flat, corner);
   paving(flat, plan.paving);
   flowers(corner, plan.flowers);
   const sides = hedges(studs), edge = HALF_SIZE + 3.4;
-  for (let x = -edge; x < edge; x += STUD_SPACING) for (let z = -HEDGE_LINE + STUD_SPACING / 2; z < edge; z += STUD_SPACING) {
+  for (let x = -edge; x < HEDGE_LINE; x += STUD_SPACING) for (let z = -HEDGE_LINE + STUD_SPACING / 2; z < edge; z += STUD_SPACING) {
     if (trailDistance(x, z) < 0.2 || roadDistance(x, z) < KERB_WIDTH + 0.17 || plan.covered(x, z) || onPaving(plan.paving, x, z)) continue;
     studs.push({ x, y: LAWN_HEIGHT - 0.005, z, color: c.lawn });
   }
@@ -220,12 +275,19 @@ export function createScenery(materials: Materials, plan: SceneryPlan): { group:
     group.add(mesh);
   };
   add(flat, false);
+  add(beach, false);
   for (const s of corners) add(s, false);
   for (const side of sides) add(side, true);
-  // The forest has fewer studs, so there they can be drawn in larger chunks.
-  const field = new StudField(studs, materials.ground, ({ z }) => (z < -HEDGE_LINE ? 5 * PLATE : 5));
+  // The forest and the beach have fewer studs, so there they can be drawn in larger chunks.
+  const field = new StudField(studs, materials.ground, ({ x, z }) => (z < -HEDGE_LINE || x > HEDGE_LINE + 1 ? 5 * PLATE : 6.8));
   group.add(field.group, ...woods(materials));
   group.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
-  return { group, studs: field };
+  const sea = createSea(materials);
+  group.add(sea.group);
+  return {
+    group,
+    update(dt, camera) { field.update(camera); sea.update(dt); },
+    warm(visible) { group.traverse((o) => { o.frustumCulled = !visible; }); },
+  };
 }
 

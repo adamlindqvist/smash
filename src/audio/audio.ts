@@ -12,6 +12,7 @@ const catalogue = {
   wood: { volume: 0.8, gap: 90 }, leaves: { volume: 0.6, gap: 120 }, clang: { volume: 0.55, gap: 120 },
   crumble: { volume: 0.95, gap: 250 }, sticks: { volume: 0.5, gap: 70 }, water: { volume: 0.45, gap: 400 },
   land: { volume: 0.7, gap: 100 }, step: { volume: 0.2, gap: 90 }, jump: { volume: 0.3, gap: 100 },
+  sand: { volume: 0.8, gap: 90 }, splash: { volume: 0.5, gap: 110 }, boing: { volume: 0.7, gap: 90 }, ball: { volume: 0.6, gap: 90 },
   clack: { volume: 0.28, gap: 60 }, rebuild: { volume: 0.4, gap: 300 },
   voiceHa: { volume: 0.5, gap: 900 }, voiceHuh: { volume: 0.5, gap: 900 }, voiceWoo: { volume: 0.5, gap: 1500 },
 } as const;
@@ -24,6 +25,9 @@ const material: Record<ObjectKind, { hit: SoundName; broken: SoundName; pitch?: 
   pine: { hit: 'wood', broken: 'wood', pitch: 0.88, leaves: true }, bush: { hit: 'leaves', broken: 'leaves', pitch: 1.15 },
   rock: { hit: 'hit', broken: 'crumble', pitch: 1.3 }, stump: { hit: 'wood', broken: 'wood', pitch: 0.75 },
   logs: { hit: 'wood', broken: 'wood', pitch: 1.15 }, mushroom: { hit: 'clack', broken: 'clack', pitch: 0.7 }, sign: { hit: 'sticks', broken: 'sticks' },
+  lighthouse: { hit: 'crash', broken: 'crumble', pitch: 0.9 }, kiosk: { hit: 'crash', broken: 'crumble', pitch: 1.15 }, palm: { hit: 'wood', broken: 'wood', pitch: 1.1, leaves: true },
+  parasol: { hit: 'sticks', broken: 'sticks', pitch: 0.85 }, chair: { hit: 'sticks', broken: 'sticks', pitch: 1.1 }, castle: { hit: 'sand', broken: 'sand' }, bucket: { hit: 'clack', broken: 'clack', pitch: 0.75 },
+  boat: { hit: 'wood', broken: 'crash', pitch: 1.05 },
 };
 
 const HEARING = 17;
@@ -66,6 +70,9 @@ export function attachAudio(events: Emitter, listener: Vec3Like): () => void {
   events.on('step', () => play('step'));
   events.on('jump', () => play('jump'));
   events.on('clack', ({ speed }) => play('clack', clamp(speed / 7, 0.25, 1), 0.85 + Math.random() * 0.4));
+  events.on('bounce', ({ strength }) => { play('boing', 0.6 + 0.4 * strength, 0.85 + 0.25 * strength); if (strength > 0.6) speak(0.5, 'voiceWoo'); });
+  events.on('ball', ({ strength, ...at }) => play('ball', near(at) * (0.35 + 0.65 * strength), 1.12 - 0.2 * strength));
+  events.on('splash', ({ size, ...at }) => play('splash', near(at) * (0.35 + 0.65 * size), 1.25 - 0.35 * size));
   events.on('rebuild', (at) => play('rebuild', near(at) * 0.9));
 
   const visibility = () => Howler.mute(document.hidden);

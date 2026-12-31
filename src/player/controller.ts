@@ -67,6 +67,21 @@ export class PlayerController {
     this.remember();
   }
 
+  /** Moves him to an open spot without passing what is in between. */
+  place(x: number, z: number): void {
+    this.position.x = x; this.position.y = 0; this.position.z = z;
+    this.velocity.x = this.velocity.y = this.velocity.z = 0;
+    this.syncBody(true);
+    this.remember();
+  }
+
+  /** Throws him straight up; he keeps his running speed. */
+  launch(speed: number): void {
+    this.velocity.y = speed;
+    this.grounded = false;
+    this.sinceGrounded = this.sinceJumpPressed = Infinity;
+  }
+
   get speed(): number { return Math.hypot(this.velocity.x, this.velocity.z); }
   get isRescued(): boolean { return this.rescue !== null; }
 

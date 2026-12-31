@@ -21,6 +21,8 @@ declare global {
     __smash?: FrameInfo;
     /** Only with ?test: plays `seconds` of game time at once, drawing the last frame. */
     __fastForward?: (seconds: number, withBot?: boolean) => void;
+    /** Only with ?test: puts Buster somewhere else. */
+    __place?: (x: number, z: number) => void;
     /** Only with ?test: stands still between calls to `__fastForward`. */
     __paused?: boolean;
   }
@@ -46,6 +48,7 @@ export function publishFrame(renderer: WebGLRenderer, view: Game, input: InputSt
 let installed = false;
 export function installTestHooks(view: Game, camera: Camera, bot: Bot): void {
   installed = true;
+  window.__place = (x, z) => view.place(x, z);
   window.__fastForward = (seconds, withBot = false) => {
     for (let i = Math.round(seconds * 60); i > 0; i--) {
       if (withBot) bot.update(1 / 60, view.focus);

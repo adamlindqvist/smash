@@ -28,7 +28,7 @@ function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: 
   scene.fog = new THREE.Fog(palette.skyHorizon, 26, 60);
   const plan = planWorld(), scenery = createScenery(materials, plan.scenery);
   scene.add(scenery.group);
-  const view = createGame(scene, materials, input, plan.objects);
+  const view = createGame(scene, materials, input, plan.objects, plan.toys);
 
   renderer.info.autoReset = false; // counted per frame here, shadow pass included
   const applyQuality = () => {
@@ -57,14 +57,14 @@ export function Stage({ input }: { input: InputState }) {
     publishFrame(gl, stage.view, input);
     gl.info.reset();
     // Two frames with everything visible, then the real start; the loading picture hides it.
-    if (stage.frame === 2) stage.view.warm(false);
+    if (stage.frame === 2) { stage.view.warm(false); stage.scenery.warm(false); }
     if (stage.frame > 60 && !hud?.testing) stage.adaptive?.frame(delta * 1000);
     if (stage.botPlays && stage.frame > 5 && !window.__paused) stage.bot.update(delta, stage.view.focus);
     stage.view.update(stage.frame < 3 || window.__paused ? 0 : Math.min(delta, MAX_FRAME), camera);
-    if (stage.frame < 2) stage.view.warm(true);
+    if (stage.frame < 2) { stage.view.warm(true); stage.scenery.warm(true); }
     if (stage.frame === 5) document.body.classList.add('ready');
     stage.frame++;
-    stage.scenery.studs.update(camera.position);
+    stage.scenery.update(window.__paused ? 0 : Math.min(delta, MAX_FRAME), camera.position);
     if (camera instanceof THREE.PerspectiveCamera && camera.aspect !== stage.aspect) {
       stage.aspect = camera.aspect;
       stage.lighting.fit(camera);

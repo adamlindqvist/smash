@@ -162,10 +162,10 @@ export class Drops extends Swarm {
     }, Math.random() < 0.3 ? c.white : c.water);
   }
 
-  splash(count: number, x: number, y: number, z: number): void {
+  splash(count: number, x: number, y: number, z: number, power = 1): void {
     for (let i = 0; i < count; i++) {
-      const a = random(0, Math.PI * 2), out = random(1.5, 5);
-      this.add({ life: random(0.5, 0.9), size: random(0.07, 0.16), x, y, z, vx: Math.cos(a) * out, vy: random(3, 8), vz: Math.sin(a) * out, rx: 0, ry: 0, spin: 0, floor: y - 0.1 }, c.water);
+      const a = random(0, Math.PI * 2), out = random(1.5, 5) * power;
+      this.add({ life: random(0.5, 0.9), size: random(0.07, 0.16), x, y, z, vx: Math.cos(a) * out, vy: random(3, 8) * power, vz: Math.sin(a) * out, rx: 0, ry: 0, spin: 0, floor: y - 0.1 }, i % 3 ? c.water : c.white);
     }
   }
 

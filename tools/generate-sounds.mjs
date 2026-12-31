@@ -176,6 +176,36 @@ const sounds = {
   voiceHa() { return [voice(0.3, (u) => 175 - 55 * u, [[760, 1], [1180, 0.6], [2500, 0.25]], 0.16), 0.6]; },
   voiceHuh() { return [voice(0.24, (u) => 140 - 35 * u, [[600, 1], [1050, 0.5], [2350, 0.2]], 0.08), 0.6]; },
   voiceWoo() { return [voice(0.6, (u) => 170 + 190 * Math.sin(Math.PI * u ** 0.8), [[330, 1], [780, 0.45], [2300, 0.1]], 0.03), 0.55]; },
+  /** Sandcastle: a dull thump and a rain of sand. */
+  sand() {
+    const out = silence(0.6), pour = band((u) => 2600 - 1300 * u, 0.7), body = lowNoise(900);
+    thump(out, 0, 140, 55, 0.22, 0.9);
+    add(out, 0, 0.16, (t) => body() * 2.6 * Math.exp(-t * 24));
+    add(out, 0, 0.6, (t, u) => pour(u) * 0.7 * (1 - u) ** 2 * Math.min(1, t * 120));
+    return [out, 0.75];
+  },
+  /** Feet and bricks in the water. */
+  splash() {
+    const out = silence(0.55), spray = band((u) => 1300 + 1700 * Math.sin(Math.PI * u ** 0.5), 0.9);
+    add(out, 0, 0.5, (t, u) => spray(u) * (1 - u) ** 2 * Math.min(1, t * 90));
+    for (let i = 0; i < 5; i++) { const from = pick(380, 760), o = tone((u) => from * (1 + 0.9 * u)); add(out, 0.05 + i * 0.07 + pick(0, 0.03), 0.07, (t, u) => o(u) * 0.35 * Math.sin(Math.PI * u) ** 2); }
+    return [out, 0.6];
+  },
+  /** Trampoline: a big, silly spring. */
+  boing() {
+    const out = silence(0.75), spring = tone((u) => (150 + 260 * u ** 0.6) * (1 + 0.1 * Math.sin(u * 62) * (1 - u)), triangle), low = tone((u) => 75 + 130 * u ** 0.6);
+    thump(out, 0, 150, 60, 0.14, 0.7);
+    add(out, 0, 0.72, (t, u) => (spring(u) * 0.8 + low(u) * 0.5) * (1 - u) ** 1.5 * Math.min(1, t * 160));
+    return [out, 0.7];
+  },
+  /** The big beach ball: hollow and full of air. */
+  ball() {
+    const out = silence(0.34), skin = lowNoise(1500);
+    thump(out, 0, 260, 120, 0.32, 1);
+    knock(out, 0, 300, 0.45, 0.16);
+    add(out, 0, 0.05, (t) => skin() * 1.2 * Math.exp(-t * 80));
+    return [out, 0.75];
+  },
 };
 
 function wav(samples, peak) {

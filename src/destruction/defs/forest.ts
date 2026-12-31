@@ -238,21 +238,30 @@ export function createMushroomDef(cap: number): DestructibleDef {
   };
 }
 
-/** Shows the way, with a picture for those who cannot read: to the right for the forest, down the screen for the town. */
-export function createSignDef(to: 'forest' | 'town'): DestructibleDef {
+/** Where the signs point, seen on the screen. */
+const ARROWS = { right: { at: [0, 0.78], turn: 0, scale: 1 }, left: { at: [0, 0.78], turn: Math.PI, scale: 1 }, down: { at: [0, 0.62], turn: -Math.PI / 2, scale: 0.8 } } as const;
+
+/** Shows the way, with a picture for those who cannot read. */
+export function createSignDef(to: 'forest' | 'town' | 'beach', arrowTo: keyof typeof ARROWS): DestructibleDef {
   const arrow = new THREE.Shape([[-0.5, -0.16], [0.28, -0.16], [0.28, -0.3], [0.62, 0], [0.28, 0.3], [0.28, 0.16], [-0.5, 0.16]].map(([x, y]) => new THREE.Vector2(x, y)));
   const triangle = (w: number, h: number) => extrude(new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)]), 0.06, 0.012, 1);
-  const front = 0.15;
+  const front = 0.15, { at: [arrowX, arrowY], turn, scale } = ARROWS[arrowTo];
   return {
     kind: 'sign',
     ...assemble([
       measured('post', (s) => { s.put(roundedBox(0.17, 1.9, 0.17, 0.03), c.trunkDark, { at: [0, 0.95, 0] }); }),
-      measured('arrow', (s) => { s.put(extrude(arrow, 0.1, 0.02, 1), c.yellow, to === 'forest' ? { at: [0, 0.78, front] } : { at: [0, 0.62, front], rotate: [0, 0, -Math.PI / 2], scale: 0.8 }); }),
+      measured('arrow', (s) => { s.put(extrude(arrow, 0.1, 0.02, 1), c.yellow, { at: [arrowX, arrowY, front], rotate: [0, 0, turn], scale }); }),
       measured('board', (s) => {
         s.put(roundedBox(0.98, 0.92, 0.1, 0.04), c.cutWood, { at: [0, 1.6, front] });
         if (to === 'forest') {
           s.put(roundedBox(0.12, 0.2, 0.06, 0.01), c.trunk, { at: [0, 1.3, front + 0.06] });
           for (const [w, y] of [[0.66, 1.37], [0.54, 1.55], [0.4, 1.72]] as const) s.put(triangle(w, 0.3), c.pine, { at: [0, y, front + 0.06] });
+        } else if (to === 'beach') {
+          // The sun over the sea.
+          s.put(cylinder(0.2, 0.06, 0.012, 14), c.orange, { at: [0, 1.7, front + 0.06], rotate: LIE_Z });
+          for (let i = 0; i < 7; i++) { const a = (i / 6) * Math.PI; s.put(roundedBox(0.12, 0.05, 0.05, 0.01), c.orange, { at: [Math.cos(a) * 0.3, 1.7 + Math.sin(a) * 0.3, front + 0.06], rotate: [0, 0, a] }); }
+          s.put(roundedBox(0.8, 0.3, 0.07, 0.02), c.blue, { at: [0, 1.4, front + 0.07] });
+          for (const x of [-0.24, 0.02, 0.28]) s.put(roundedBox(0.17, 0.05, 0.05, 0.015), c.white, { at: [x, 1.42 + (x === 0.02 ? 0.04 : 0), front + 0.1] });
         } else {
           s.put(roundedBox(0.52, 0.36, 0.06, 0.01), c.yellow, { at: [0, 1.45, front + 0.06] }).put(roundedBox(0.15, 0.24, 0.06, 0.01), c.carRed, { at: [0, 1.39, front + 0.08] });
           s.put(triangle(0.74, 0.34), c.carRed, { at: [0, 1.62, front + 0.07] });
