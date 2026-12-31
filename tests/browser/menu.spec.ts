@@ -99,16 +99,35 @@ test('shows when there is no contact, and the game goes on', async ({ page }) =>
   problems = problems.filter((p) => !p.includes('ERR_UNSAFE_PORT') && !p.includes('ERR_CONNECTION_REFUSED'));
 });
 
-test('an old page fetches the new version once, and never during play', async ({ page }) => {
-  let asked = 0;
-  await page.route('**/version.json*', (route) => { asked++; return route.fulfill({ json: { build: 'newer' } }); });
+test('an old page fetches the new version by itself once, then offers a button', async ({ page }) => {
+  await page.route('**/version.json*', (route) => route.fulfill({ json: { build: 'newer' } }));
   await page.goto('/?relay=ws://127.0.0.1:8787');
-  await page.waitForURL(/v=newer/);
+  await page.waitForURL(/v=newer$/);
   await ready(page);
   expect(new URL(page.url()).searchParams.get('relay')).toBe('ws://127.0.0.1:8787');
-  await button(page, 'Spela lokalt').tap();
-  const before = asked;
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: 'test-results/reload-menu.png' });
+  await button(page, 'Hämta nya versionen').tap();
+  await page.waitForURL(/v=newer\.\w+$/);
+  await ready(page);
+  // Still old: the button is back, and the page does not go on loading by itself.
+  await expect(button(page, 'Hämta nya versionen')).toBeVisible();
   await page.waitForTimeout(500);
-  expect(asked).toBe(before);
-  await expect(page.locator('.touch-layer')).toBeVisible();
+  expect(page.url()).toMatch(/v=newer\.\w+$/);
+});
+
+test('a new version during play waits for a held button', async ({ page }) => {
+  await expect(page.locator('.reload')).toHaveCount(0);
+  await button(page, 'Spela lokalt').tap();
+  await page.route('**/version.json*', (route) => route.fulfill({ json: { build: 'newer' } }));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // as when the iPad wakes up
+  const reload = page.locator('.reload');
+  await expect(reload).toBeVisible();
+  await page.screenshot({ path: 'test-results/reload-playing.png' });
+  await reload.tap();
+  await page.waitForTimeout(1100);
+  expect(page.url()).not.toContain('v=newer');
+  await reload.hover();
+  await page.mouse.down();
+  await page.waitForURL(/v=newer\.\w+$/);
 });
