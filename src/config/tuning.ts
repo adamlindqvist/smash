@@ -1,0 +1,98 @@
+const deg = Math.PI / 180;
+
+/** World unit: Buster is about 2.4 units tall. */
+export const tuning = {
+  /** Recovered from the perspective lines of reference/0-malbild.png. */
+  camera: { pitch: 35 * deg, yaw: -26.5 * deg, fov: 40, distance: 10.8, near: 1, far: 90 },
+  /** Direction towards the sun. */
+  sun: { direction: [1.3, 1.95, 1.45] as const, shadowRadius: 9.5 },
+  physics: { step: 1 / 60, maxStepsPerFrame: 3, gravity: 30 },
+  player: {
+    start: [-4.2, -7.4] as const,
+    /** Capsule: total height 2 * (halfHeight + radius). */
+    radius: 0.6,
+    halfHeight: 0.5,
+    maxSpeed: 6,
+    /** Seconds from standstill to full speed, and from full speed to standstill. */
+    accelerateTime: 0.15,
+    stopTime: 0.12,
+    /** Higher turns faster. */
+    turnRate: 16,
+    jumpHeight: 1.6,
+    riseGravity: 26,
+    fallGravity: 42,
+    maxFallSpeed: 18,
+    /** Forgiving jumps: still allowed this long after leaving an edge ... */
+    coyoteTime: 0.12,
+    /** ... and remembered this long before landing. */
+    jumpBuffer: 0.15,
+    /** Keeps him on the ground when running down a slope. */
+    snapDistance: 0.3,
+    /** Held in place this long despite steering counts as possibly stuck. */
+    stuckTime: 1.5,
+    rescueTime: 0.35,
+  },
+  smash: {
+    /** Seconds from the press: fist drawn back, fist lands, next attack may start, back to normal. */
+    punch: { windup: 0.09, impact: 0.15, chain: 0.31, end: 0.46, reach: 2.2, damage: 1 },
+    /** Every third blow in a row uses both hands. */
+    overhead: { windup: 0.19, impact: 0.28, chain: 0.52, end: 0.72, reach: 1.7, damage: 2 },
+    /** Attack in the air: a short stop, then straight down. `end` counts from the landing. */
+    slam: { hang: 0.1, hangSpeed: 1.5, fallSpeed: 24, end: 0.42, radius: 4.4, innerRadius: 2.4, blast: 9 },
+    /** The third blow must follow this soon after the second. */
+    comboWindow: 0.35,
+    /** How far away, from his middle to the surface, something can be and still be chosen. */
+    range: 2.9,
+    /** He glides forwards or steps back so the fist meets the surface. */
+    maxLunge: 1.3,
+    maxStepBack: 1.2,
+    /** Running speed while punching the air. */
+    speedScale: 0.6,
+    hitStop: 0.05,
+    bigHitStop: 0.075,
+  },
+  chain: {
+    /** Pieces set loose by pieces set loose by Buster can still break things; after that it stops. */
+    maxGeneration: 2,
+    /** Things break this often at most, so that a chain reaction can be followed with the eye. */
+    minInterval: 0.07,
+  },
+  fragments: {
+    /** Rigid bodies created at start; there are never more. */
+    capacity: 64,
+    maxSpeed: 15,
+    shrinkTime: 0.35,
+    /** Speed given to a loose piece he runs into, on top of his own. */
+    kick: 2.2,
+  },
+  touch: {
+    /** Thumb travel, as a share of the joystick radius, before he moves and until he runs at full speed. */
+    deadZone: 0.12,
+    fullSpeedAt: 0.65,
+    /** Buttons react this much further out than they look. */
+    hitScale: 1.25,
+    /** Share of the screen, from the left, where a thumb starts the joystick. */
+    joystickZone: 0.55,
+    /** Below this share of the height, the whole right side belongs to the nearest button. */
+    buttonZone: 0.4,
+  },
+  follow: {
+    /** The point on Buster the camera looks at. */
+    height: 0.8,
+    positionRate: 9,
+    /** How much of a jump the camera follows: a little, so jumps read as high. */
+    verticalShare: 0.35,
+    lookAheadTime: 0.2,
+    maxLookAhead: 1.2,
+    lookAheadRate: 2.6,
+    /** The view stops here, so the bare edge of the world stays out of the picture. */
+    /** After a hit the view drifts this far towards the wreck, for this long. */
+    maxInterest: 1.9,
+    interestTime: 2.6,
+    maxShake: 0.15,
+    shakeTime: 0.25,
+    /** Share of the distance the camera backs off when something falls apart. */
+    zoomOut: 0.06,
+    limits: { minX: -13.2, maxX: 13.2, minZ: -13, maxZ: 13 },
+  },
+} as const;

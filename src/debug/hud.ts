@@ -1,0 +1,83 @@
+import type * as THREE from 'three';
+import './hud.css';
+import { qualityLevels, type QualityName } from '../config/quality';
+import { useSettings } from '../config/settings';
+import { looksCapped, summarize, type FrameSummary } from './frameStats';
+
+const LABEL: Record<QualityName, string> = { minimal: 'Minst', low: 'Låg', medium: 'Mellan', high: 'Hög' };
+const LEVELS = Object.keys(qualityLevels) as QualityName[];
+const SETTLE_MS = 1500, MEASURE_MS = 9000;
+
+/** On-device performance readout with a self-running test of every quality level (?debug). */
+export function createHud(renderer: THREE.WebGLRenderer, letBotPlay: (playing: boolean) => void) {
+  const root = document.createElement('div');
+  root.className = 'hud';
+  root.innerHTML = `<div><b data-fps>–</b> FPS</div><div data-info></div><table data-results hidden></table>
+    <div class="buttons"><button data-test>Starta test</button><button class="secondary" data-quality></button></div>`;
+  document.body.append(root);
+  const find = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
+  const fps = find('fps'), info = find('info'), results = find<HTMLTableElement>('results');
+  const testButton = find<HTMLButtonElement>('test'), qualityButton = find<HTMLButtonElement>('quality');
+
+  let last = performance.now(), shownAt = last;
+  let recent: number[] = [];
+  let test: { index: number; startedAt: number; times: number[]; done: [QualityName, FrameSummary][] } | null = null;
+
+  const showQuality = () => { qualityButton.textContent = `Kvalitet: ${LABEL[useSettings.getState().quality]}`; };
+  showQuality();
+  const unsubscribe = useSettings.subscribe(showQuality);
+  qualityButton.onclick = () => {
+    const { quality, setQuality } = useSettings.getState();
+    setQuality(LEVELS[(LEVELS.indexOf(quality) + 1) % LEVELS.length]!);
+  };
+  testButton.onclick = () => {
+    test = { index: 0, startedAt: performance.now(), times: [], done: [] };
+    useSettings.getState().setQuality(LEVELS[0]!);
+    testButton.disabled = qualityButton.disabled = true;
+    results.hidden = true;
+    letBotPlay(true); // the same wild play on every level
+  };
+
+  function finish(done: [QualityName, FrameSummary][]): void {
+    results.hidden = false;
+    results.innerHTML = '<tr><th>Nivå</th><th>FPS</th><th>Sämst</th><th>Sena</th></tr>' + done.map(([q, s]) =>
+      `<tr><td>${LABEL[q]}</td><td>${s.fps.toFixed(1)}</td><td>${s.worstMs.toFixed(0)} ms</td><td>${s.slowPercent.toFixed(1)} %</td></tr>`).join('');
+    if (looksCapped(done.map(([, s]) => s))) results.innerHTML += '<tr><td colspan="4">⚠️ Låst till 30 FPS. Stäng av lågeffektläget och testa igen.</td></tr>';
+    testButton.disabled = qualityButton.disabled = false;
+    testButton.textContent = 'Testa igen';
+    useSettings.getState().setQuality('medium');
+    letBotPlay(false);
+    test = null;
+  }
+
+  function advanceTest(now: number, ms: number): void {
+    if (!test) return;
+    const elapsed = now - test.startedAt;
+    if (elapsed > SETTLE_MS) test.times.push(ms); // skips the hitch from switching level
+    testButton.textContent = `Testar ${test.index + 1}/${LEVELS.length} …`;
+    if (elapsed < SETTLE_MS + MEASURE_MS) return;
+    test.done.push([LEVELS[test.index]!, summarize(test.times)]);
+    if (++test.index === LEVELS.length) return finish(test.done);
+    test.startedAt = now;
+    test.times = [];
+    useSettings.getState().setQuality(LEVELS[test.index]!);
+  }
+
+  return {
+    get testing() { return test !== null; },
+    /** Call first in every frame: reads the counters of the frame that was just drawn. */
+    frame() {
+      const now = performance.now(), ms = now - last;
+      last = now;
+      recent.push(ms);
+      advanceTest(now, ms);
+      if (now - shownAt < 500) return;
+      const { calls, triangles } = renderer.info.render, { width, height } = renderer.domElement;
+      fps.textContent = summarize(recent).fps.toFixed(0);
+      info.textContent = `${calls} ritanrop · ${Math.round(triangles / 1000)}k trianglar · ${width}×${height}`;
+      recent = [];
+      shownAt = now;
+    },
+    dispose() { unsubscribe(); root.remove(); },
+  };
+}

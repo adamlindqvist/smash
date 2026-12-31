@@ -1,0 +1,209 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+/*
+ * Low-poly building blocks for moulded plastic. Bevels are only 1-3 segments:
+ * smooth normals across the bevel give the same highlight as many segments.
+ */
+
+type Vec3 = readonly [number, number, number];
+
+/** Welds vertices and rebuilds area-weighted normals, so flat faces stay flat and bevels stay soft. */
+export function weld(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  geometry.deleteAttribute('normal');
+  geometry.deleteAttribute('uv');
+  geometry.clearGroups();
+  const welded = mergeVertices(geometry, 1e-4);
+  // Poles and pinched ends leave triangles without any area; drawing them is pure waste.
+  const ids = welded.index!, kept: number[] = [];
+  for (let i = 0; i < ids.count; i += 3) {
+    const a = ids.getX(i), b = ids.getX(i + 1), c = ids.getX(i + 2);
+    if (a !== b && b !== c && c !== a) kept.push(a, b, c);
+  }
+  welded.setIndex(kept);
+  welded.computeVertexNormals();
+  return welded;
+}
+
+export function roundedBox(w: number, h: number, d: number, radius = 0.05, segments = 1): THREE.BufferGeometry {
+  const r = Math.min(radius, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
+  return weld(new RoundedBoxGeometry(w, h, d, segments, r));
+}
+
+/** Rounded box whose bottom has a different footprint than its top. */
+export function taperedBox(
+  top: readonly [number, number], bottom: readonly [number, number], h: number, radius: number, segments = 2,
+): THREE.BufferGeometry {
+  const g = roundedBox(top[0], h, top[1], radius, segments);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / h + 0.5;
+    p.setX(i, p.getX(i) * THREE.MathUtils.lerp(bottom[0] / top[0], 1, t));
+    p.setZ(i, p.getZ(i) * THREE.MathUtils.lerp(bottom[1] / top[1], 1, t));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+export const sphere = (r: number, segments = 20) => weld(new THREE.SphereGeometry(r, segments, Math.round(segments / 2)));
+
+/** Upright cylinder with a small bevel; `bottomRadius` tapers it. */
+export function cylinder(r: number, h: number, bevel = 0.03, segments = 16, bottomRadius = r): THREE.BufferGeometry {
+  return lathe([
+    [0, -h / 2], [bottomRadius - bevel, -h / 2], [bottomRadius, -h / 2 + bevel],
+    [r, h / 2 - bevel], [r - bevel, h / 2], [0, h / 2],
+  ], segments);
+}
+
+export const lathe = (profile: readonly (readonly [number, number])[], segments = 20) =>
+  weld(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(Math.max(x, 0), y)), segments));
+
+/** Extrusion centred on z = 0 with a one-step bevel. */
+export function extrude(shape: THREE.Shape, depth: number, bevel = 0.03, curveSegments = 8): THREE.BufferGeometry {
+  const inner = Math.max(depth - 2 * bevel, 1e-3);
+  const g = new THREE.ExtrudeGeometry(shape, {
+    depth: inner, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments,
+  });
+  g.translate(0, 0, -inner / 2);
+  return weld(g);
+}
+
+/** Flat slab with rounded corners seen from above. */
+export function slab(w: number, d: number, h: number, radius: number, bevel = 0.03): THREE.BufferGeometry {
+  const x = w / 2 - bevel, z = d / 2 - bevel, r = Math.min(radius, x - 1e-3, z - 1e-3);
+  const s = new THREE.Shape();
+  s.moveTo(-x + r, -z).lineTo(x - r, -z).absarc(x - r, -z + r, r, -Math.PI / 2, 0, false);
+  s.lineTo(x, z - r).absarc(x - r, z - r, r, 0, Math.PI / 2, false);
+  s.lineTo(-x + r, z).absarc(-x + r, z - r, r, Math.PI / 2, Math.PI, false);
+  s.lineTo(-x, -z + r).absarc(-x + r, -z + r, r, Math.PI, Math.PI * 1.5, false);
+  return extrude(s, h, bevel, 5).rotateX(-Math.PI / 2);
+}
+
+/** Flat printed decal facing +z. */
+export const decal = (shape: THREE.Shape, curveSegments = 10) => new THREE.ShapeGeometry(shape, curveSegments);
+
+export function ellipse(rx: number, ry: number, x = 0, y = 0): THREE.Shape {
+  const s = new THREE.Shape();
+  s.absellipse(x, y, rx, ry, 0, Math.PI * 2, false, 0);
+  return s;
+}
+
+/** Swept tube with a radius profile: the wavy, moulded hair locks. */
+export function lock(points: readonly Vec3[], radius: number, profile: (t: number) => number, rings = 16, sides = 9): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
+  const g = new THREE.TubeGeometry(curve, rings, 1, sides);
+  const p = g.attributes.position as THREE.BufferAttribute;
+  const v = new THREE.Vector3(), centre = new THREE.Vector3();
+  for (let i = 0; i <= rings; i++) {
+    curve.getPointAt(i / rings, centre);
+    const k = radius * Math.max(0.002, profile(i / rings));
+    for (let j = 0; j <= sides; j++) {
+      const id = i * (sides + 1) + j;
+      v.fromBufferAttribute(p, id).sub(centre).multiplyScalar(k).add(centre);
+      p.setXYZ(id, v.x, v.y, v.z);
+    }
+  }
+  return weld(g);
+}
+
+/** Drops the faces that point straight down, to open up a solid shape. */
+export function openBottom(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const p = geometry.attributes.position!, index = geometry.index!, kept: number[] = [];
+  const [a, b, c, n] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let i = 0; i < index.count; i += 3) {
+    const ids = [index.getX(i), index.getX(i + 1), index.getX(i + 2)] as const;
+    a.fromBufferAttribute(p, ids[0]); b.fromBufferAttribute(p, ids[1]); c.fromBufferAttribute(p, ids[2]);
+    THREE.Triangle.getNormal(a, b, c, n);
+    if (n.y > -0.95) kept.push(...ids);
+  }
+  geometry.setIndex(kept);
+  return geometry;
+}
+
+/** Turns a shape inside out, for the inner walls of hollow parts. */
+export function insideOut(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  const ids = [...geometry.index!.array].reverse(), n = geometry.attributes.normal!;
+  geometry.setIndex(ids);
+  for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  return geometry;
+}
+
+interface Placement { at?: Vec3; rotate?: Vec3; scale?: Vec3 | number; quaternion?: THREE.Quaternion }
+
+const toMatrix = ({ at = [0, 0, 0], rotate = [0, 0, 0], scale = 1, quaternion }: Placement) =>
+  new THREE.Matrix4().compose(
+    new THREE.Vector3(...at),
+    quaternion ?? new THREE.Quaternion().setFromEuler(new THREE.Euler(...rotate)),
+    typeof scale === 'number' ? new THREE.Vector3(scale, scale, scale) : new THREE.Vector3(...scale),
+  );
+
+/**
+ * Collects coloured pieces and merges them into one geometry. Colour lives in the vertices and
+ * every vertex belongs to exactly one bone, so a whole toy is a single draw call.
+ */
+export class Sculpt {
+  private pieces: { geometry: THREE.BufferGeometry; color: THREE.Color; bone: number }[] = [];
+  private matrix = new THREE.Matrix4();
+  private bone = 0;
+
+  put(geometry: THREE.BufferGeometry, color: number, placement: Placement = {}): this {
+    const g = geometry.clone().applyMatrix4(toMatrix(placement).premultiply(this.matrix));
+    if (!g.index) g.setIndex([...Array(g.attributes.position!.count).keys()]);
+    this.pieces.push({ geometry: g, color: new THREE.Color(color), bone: this.bone });
+    return this;
+  }
+
+  /** Runs `build` in a nested coordinate system. */
+  group(placement: Placement, build: () => void): this {
+    const saved = this.matrix;
+    this.matrix = saved.clone().multiply(toMatrix(placement));
+    build();
+    this.matrix = saved;
+    return this;
+  }
+
+  /** Runs `build` with every piece bound to `bone`, positioned relative to that bone's rest position. */
+  onBone(bone: number, rest: THREE.Vector3, build: () => void): this {
+    this.bone = bone;
+    this.group({ at: [rest.x, rest.y, rest.z] }, build);
+    this.bone = 0;
+    return this;
+  }
+
+  build({ skinned = false } = {}): THREE.BufferGeometry {
+    const vertices = this.pieces.reduce((n, p) => n + p.geometry.attributes.position!.count, 0);
+    const indices = this.pieces.reduce((n, p) => n + p.geometry.index!.count, 0);
+    const position = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3), color = new Float32Array(vertices * 3);
+    const skinIndex = new Uint16Array(skinned ? vertices * 4 : 0), skinWeight = new Float32Array(skinned ? vertices * 4 : 0);
+    const index = vertices > 65_535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    let v = 0, n = 0;
+    for (const { geometry: g, color: c, bone } of this.pieces) {
+      const count = g.attributes.position!.count;
+      position.set(g.attributes.position!.array as Float32Array, v * 3);
+      normal.set(g.attributes.normal!.array as Float32Array, v * 3);
+      for (let i = 0; i < count; i++) {
+        c.toArray(color, (v + i) * 3);
+        if (skinned) { skinIndex[(v + i) * 4] = bone; skinWeight[(v + i) * 4] = 1; }
+      }
+      const idx = g.index!;
+      for (let i = 0; i < idx.count; i++) index[n + i] = idx.getX(i) + v;
+      v += count;
+      n += idx.count;
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setIndex(new THREE.BufferAttribute(index, 1));
+    out.setAttribute('position', new THREE.BufferAttribute(position, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    out.setAttribute('color', new THREE.BufferAttribute(color, 3));
+    if (skinned) {
+      out.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4));
+      out.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
+    }
+    this.pieces = [];
+    return out;
+  }
+}
+
+export const triangleCount = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position!.count) / 3;

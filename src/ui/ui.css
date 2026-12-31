@@ -1,0 +1,67 @@
+.touch-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  /* Read by the layout: keeps the controls clear of rounded corners and the home bar. */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  touch-action: none;
+}
+
+.touch-layer > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.joystick {
+  border: 3px solid #fff;
+  background: rgb(205 214 232 / 22%);
+  box-shadow: 0 3px 10px rgb(25 32 60 / 28%);
+}
+.thumb {
+  border: 3px solid #fff;
+  background: radial-gradient(circle at 42% 30%, rgb(226 231 241 / 92%), rgb(176 187 208 / 88%));
+  box-shadow: 0 4px 12px rgb(25 32 60 / 35%);
+}
+/* A pale hint at rest; clear once a thumb is on it. */
+.joystick, .thumb { opacity: 0.6; }
+.steering .joystick, .steering .thumb { opacity: 1; }
+
+.button { border: 6px solid #fff; box-shadow: 0 5px 12px rgb(20 28 50 / 42%); }
+.button svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.button::before {
+  content: '';
+  position: absolute;
+  inset: 3.5%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 34% 15% at 30% 14%, rgb(255 255 255 / 55%), transparent);
+}
+.smash { background: radial-gradient(circle at 42% 22%, #a4e02c, #7cc80f 45%, #5fae08 80%, #56a106); }
+.jump { background: radial-gradient(circle at 42% 22%, #4cc6ff, #0ba6f5 45%, #0790e2 80%); }
+
+/* `scale` is separate from the transform that positions the button. Down is instant, up springs back. */
+.button { scale: 1; transition: scale 160ms cubic-bezier(0.34, 1.7, 0.6, 1); }
+.button.pressed { scale: 0.9; filter: brightness(1.12); transition-duration: 40ms; }
+
+.rotate-hint { display: none; }
+
+@media (orientation: portrait) and (any-pointer: coarse) {
+  .rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    background: #38a5f5;
+  }
+  .rotate-hint svg { width: min(60vw, 420px); overflow: visible; }
+  .tablet { transform-origin: 100px 100px; animation: turn 2.4s ease-in-out infinite; }
+}
+@keyframes turn {
+  0%, 20% { transform: rotate(0); }
+  55%, 85% { transform: rotate(90deg); }
+  100% { transform: rotate(0); }
+}

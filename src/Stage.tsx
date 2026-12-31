@@ -1,0 +1,71 @@
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo } from 'react';
+import * as THREE from 'three';
+import { palette } from './config/palette';
+import { qualityLevels } from './config/quality';
+import { useSettings } from './config/settings';
+import { Bot } from './debug/bot';
+import { createHud } from './debug/hud';
+import { installTestHooks, publishFrame } from './debug/testHooks';
+import { createGame } from './game';
+import type { InputState } from './input/inputState';
+import { createEnvironment, createLighting, createSky } from './render/lighting';
+import { AdaptiveQuality } from './render/adaptiveQuality';
+import { applyMaterialQuality, createMaterials } from './render/materials';
+import { createScenery } from './world/scenery';
+import { planTown } from './world/town';
+
+const params = new URLSearchParams(location.search);
+/** A tab that was in the background reports one huge frame; ignore the time that passed. */
+const MAX_FRAME = 0.1;
+
+function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: (dpr: number) => void, input: InputState) {
+  const materials = createMaterials();
+  const lighting = createLighting(scene, qualityLevels[useSettings.getState().quality]);
+  scene.background = createSky();
+  scene.environment = createEnvironment(renderer);
+  scene.environmentIntensity = 0.6;
+  scene.fog = new THREE.Fog(palette.skyHorizon, 26, 60);
+  const plan = planTown(), scenery = createScenery(materials, plan.scenery);
+  scene.add(scenery.group);
+  const view = createGame(scene, materials, input, plan.objects);
+
+  renderer.info.autoReset = false; // counted per frame here, shadow pass included
+  const applyQuality = () => {
+    const quality = qualityLevels[useSettings.getState().quality];
+    applyMaterialQuality(materials, quality);
+    lighting.setQuality(quality);
+    setDpr(Math.min(window.devicePixelRatio, quality.maxDpr));
+  };
+  applyQuality();
+  const unsubscribe = useSettings.subscribe(applyQuality);
+  const bot = new Bot(input), settings = useSettings.getState;
+  const adaptive = params.has('quality') || params.has('test') ? null : new AdaptiveQuality(() => settings().quality, (q) => settings().setQuality(q));
+  return { lighting, view, scenery, bot, adaptive, botPlays: params.has('bot'), frame: 0, dispose() { unsubscribe(); view.dispose(); } };
+}
+
+export function Stage({ input }: { input: InputState }) {
+  const { gl, scene, camera, setDpr } = useThree();
+  const stage = useMemo(() => createStage(gl, scene, setDpr, input), [gl, scene, setDpr, input]);
+  useEffect(() => { if (params.has('test')) installTestHooks(stage.view, camera, stage.bot); }, [stage, camera]);
+  const hud = useMemo(() => (params.has('debug') ? createHud(gl, (playing) => { stage.botPlays = playing; if (!playing) stage.bot.stop(); }) : null), [gl, stage]);
+  useEffect(() => () => { stage.dispose(); hud?.dispose(); }, [stage, hud]);
+
+  // The one and only frame callback.
+  useFrame((_, delta) => {
+    hud?.frame();
+    publishFrame(gl, stage.view, input);
+    gl.info.reset();
+    // Two frames with everything visible, then the real start; the loading picture hides it.
+    if (stage.frame === 2) stage.view.warm(false);
+    if (stage.frame > 60 && !hud?.testing) stage.adaptive?.frame(delta * 1000);
+    if (stage.botPlays && stage.frame > 5 && !window.__paused) stage.bot.update(delta, stage.view.focus);
+    stage.view.update(stage.frame < 3 || window.__paused ? 0 : Math.min(delta, MAX_FRAME), camera);
+    if (stage.frame < 2) stage.view.warm(true);
+    if (stage.frame === 5) document.body.classList.add('ready');
+    stage.frame++;
+    stage.scenery.studs.update(camera.position);
+    stage.lighting.follow(stage.view.focus);
+  });
+  return null;
+}

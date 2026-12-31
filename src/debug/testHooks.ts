@@ -1,0 +1,57 @@
+import { PCFShadowMap, type Camera, type WebGLRenderer } from 'three';
+import type { Game, GameStats } from '../game';
+import type { Bot } from './bot';
+import type { InputState } from '../input/inputState';
+
+/** Read-only numbers for the browser tests and the console. */
+interface FrameInfo {
+  frames: number;
+  drawCalls: number;
+  triangles: number;
+  focus: { x: number; y: number; z: number };
+  input: InputState | null;
+  softShadows: boolean;
+  stats: GameStats | null;
+  geometries: number;
+  textures: number;
+}
+
+declare global {
+  interface Window {
+    __smash?: FrameInfo;
+    /** Only with ?test: plays `seconds` of game time at once, drawing the last frame. */
+    __fastForward?: (seconds: number, withBot?: boolean) => void;
+    /** Only with ?test: stands still between calls to `__fastForward`. */
+    __paused?: boolean;
+  }
+}
+
+const info: FrameInfo = { frames: 0, drawCalls: 0, triangles: 0, focus: { x: 0, y: 0, z: 0 }, input: null, softShadows: false, stats: null, geometries: 0, textures: 0 };
+
+export function publishFrame(renderer: WebGLRenderer, view: Game, input: InputState): void {
+  info.frames++;
+  info.drawCalls = renderer.info.render.calls;
+  info.triangles = renderer.info.render.triangles;
+  info.geometries = renderer.info.memory.geometries;
+  info.textures = renderer.info.memory.textures;
+  info.focus.x = view.focus.x;
+  info.focus.y = view.focus.y;
+  info.focus.z = view.focus.z;
+  info.input = input;
+  info.softShadows = renderer.shadowMap.type === PCFShadowMap;
+  window.__smash = info;
+  if (installed) info.stats = view.stats();
+}
+
+let installed = false;
+export function installTestHooks(view: Game, camera: Camera, bot: Bot): void {
+  installed = true;
+  window.__fastForward = (seconds, withBot = false) => {
+    for (let i = Math.round(seconds * 60); i > 0; i--) {
+      if (withBot) bot.update(1 / 60, view.focus);
+      view.update(1 / 60, camera);
+    }
+    if (withBot) bot.stop();
+    info.stats = view.stats();
+  };
+}

@@ -1,0 +1,101 @@
+import * as THREE from 'three';
+import { cameraOffset } from '../camera/cameraOffset';
+import type { Emitter } from '../core/events';
+import type { FragmentPool } from '../destruction/fragments';
+import type { Materials } from '../render/materials';
+import { surfaceHeight } from '../world/layout';
+import { Bursts } from './burst';
+import { Debris, Drops, Dust, Leaves } from './particles';
+import { Rings } from './rings';
+import { Trails } from './trails';
+
+const TAU = Math.PI * 2, TRAIL_TIME = 0.42, DROPS_PER_SECOND = 75;
+
+/** Turns game events into things to look at. Runs in real time, so it carries on through hit stop. */
+export class FxSystem {
+  private readonly bursts: Bursts;
+  private readonly rings: Rings;
+  private readonly dust: Dust;
+  private readonly debris: Debris;
+  private readonly leaves: Leaves;
+  private readonly drops: Drops;
+  private readonly trails: Trails;
+  private readonly fountains: { x: number; y: number; z: number; left: number; owed: number }[] = [];
+  private mirrored = false;
+
+  constructor(scene: THREE.Scene, materials: Materials, events: Emitter) {
+    const toCamera = cameraOffset.clone().normalize();
+    const facing = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(toCamera, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
+    this.bursts = new Bursts(scene, facing);
+    this.rings = new Rings(scene, 6);
+    this.dust = new Dust(scene);
+    this.debris = new Debris(scene, materials.ground);
+    this.leaves = new Leaves(scene, materials.ground);
+    this.drops = new Drops(scene, materials.plastic);
+    this.trails = new Trails(scene, toCamera);
+    this.listen(events);
+  }
+
+  private listen(events: Emitter): void {
+    events.on('impact', ({ point: p, dirX, dirZ, final, source, kind, bits, radius }) => {
+      const floor = surfaceHeight(p.x, p.z), own = source === 'fist' || source === 'slam', small = radius < 1.05 && kind !== 'tree' && kind !== 'lamp';
+      if (source === 'fist') {
+        this.mirrored = !this.mirrored;
+        this.bursts.show(p.x, p.y + 0.1, p.z, final && !small ? 1.35 : 1.05, this.mirrored);
+        this.rings.show(p.x + dirX * 0.6, floor + 0.05, p.z + dirZ * 0.6, final && !small ? 4.2 : 2.9, final ? 0.55 : 0.45);
+      } else if (source === 'chain' && !small) this.bursts.show(p.x, p.y + 0.1, p.z, 0.75, !this.mirrored);
+      const amount = small ? 7 : final ? 22 : 12;
+      if (kind === 'tree') {
+        this.leaves.shed(final ? 34 : 20, p.x + dirX * 0.45, p.y + 1.1, p.z + dirZ * 0.45, 0.9, dirX, dirZ, floor);
+        this.debris.throw(6, p.x, p.y, p.z, dirX, dirZ, 0.8, floor, bits);
+      } else this.debris.throw(own ? amount : amount * 0.6, p.x + dirX * 0.4, p.y, p.z + dirZ * 0.4, dirX, dirZ, final ? 1.1 : 0.9, floor, bits);
+      if (source === 'run') return;
+      const puffs = small ? 4 : final ? 8 : 5, reach = kind === 'house' ? 1.5 : final ? 1.1 : 0.7;
+      for (let i = 0; i < puffs; i++) {
+        const a = (i / puffs) * TAU + Math.random() * 0.5, speed = final ? 6.5 : 4.5;
+        this.dust.puff(p.x + dirX * 0.5 + Math.cos(a) * reach, floor, p.z + dirZ * 0.5 + Math.sin(a) * reach, kind === 'house' ? 0.38 : final && !small ? 0.3 : 0.22, Math.cos(a) * speed, Math.sin(a) * speed);
+      }
+    });
+    events.on('slam', ({ x, z }) => {
+      const floor = surfaceHeight(x, z);
+      this.bursts.show(x, floor + 0.35, z, 1.7, false);
+      this.rings.show(x, floor + 0.05, z, 6, 0.6);
+      this.rings.show(x, floor + 0.07, z, 3.8, 0.42);
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; this.dust.puff(x + Math.cos(a) * 1.1, floor, z + Math.sin(a) * 1.1, 0.3, Math.cos(a) * 9, Math.sin(a) * 9, 3); }
+    });
+    events.on('land', ({ x, z, speed }) => {
+      if (speed < 5) return;
+      const floor = surfaceHeight(x, z);
+      this.rings.show(x, floor + 0.05, z, 1.6, 0.32);
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; this.dust.puff(x + Math.cos(a) * 0.5, floor, z + Math.sin(a) * 0.5, 0.17, Math.cos(a) * 4, Math.sin(a) * 4, 3); }
+    });
+    events.on('jump', ({ x, z }) => { for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; this.dust.puff(x + Math.cos(a) * 0.35, surfaceHeight(x, z), z + Math.sin(a) * 0.35, 0.13, Math.cos(a) * 2.6, Math.sin(a) * 2.6, 2); } });
+    events.on('step', ({ x, z }) => this.dust.puff(x, surfaceHeight(x, z), z, 0.1, 0, 0, 2));
+    events.on('rebuild', ({ x, z, size }) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; this.dust.puff(x + Math.cos(a) * size * 0.8, surfaceHeight(x, z), z + Math.sin(a) * size * 0.8, 0.16, Math.cos(a) * 2, Math.sin(a) * 2, 3); } });
+    events.on('fountain', ({ x, y, z, seconds }) => {
+      this.fountains.push({ x, y, z, left: seconds, owed: 0 });
+      this.drops.splash(24, x, y, z);
+    });
+  }
+
+  /** `dt` is real time. `moving` is false during hit stop. */
+  update(dt: number, moving: boolean, fragments: FragmentPool): void {
+    if (moving) fragments.forEachFlying((mesh, age) => { if (age < TRAIL_TIME) this.trails.feed(mesh, mesh.position, 0.075, 0.85); });
+    for (let i = this.fountains.length - 1; i >= 0; i--) {
+      const f = this.fountains[i]!;
+      f.left -= dt;
+      f.owed += dt * DROPS_PER_SECOND;
+      // Sputters out towards the end instead of stopping dead.
+      const strength = Math.min(1, 0.35 + f.left * 0.8);
+      for (; f.owed >= 1; f.owed--) this.drops.spout(f.x, f.y, f.z, strength);
+      if (f.left <= 0) this.fountains.splice(i, 1);
+    }
+    for (const swarm of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops]) swarm.update(dt);
+    if (moving) this.trails.update(dt);
+  }
+
+  stopFountains(): void { this.fountains.length = 0; }
+
+  /** Shows one of everything, so the graphics card has seen it all before the first punch. */
+  warm(visible: boolean): void { for (const part of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops, this.trails]) part.warm(visible); }
+}

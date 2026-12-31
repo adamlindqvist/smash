@@ -1,0 +1,10 @@
+node_modules
+dist
+test-results
+playwright-report
+*.local
+.DS_Store
+
+# Superseded picture drafts; large, and kept only locally
+reference/v1
+reference/v2

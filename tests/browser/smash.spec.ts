@@ -1,0 +1,65 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const ready = (page: Page) => page.waitForFunction(() => document.body.classList.contains('ready'));
+const info = (page: Page) => page.evaluate(() => { const { geometries, textures, stats } = window.__smash!; return { geometries, textures, stats: stats! }; });
+
+let problems: string[];
+test.beforeEach(async ({ page }) => {
+  problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+  await page.goto('/?test');
+  await ready(page);
+});
+test.afterEach(() => { expect(problems).toEqual([]); });
+
+test('smashes the car to pieces with the button held, and it comes back', async ({ page }) => {
+  await page.keyboard.down('KeyF');
+  await expect.poll(async () => (await info(page)).stats.byKind.car).toBe(1);
+  await page.keyboard.up('KeyF');
+  expect((await info(page)).stats.fragments).toBeGreaterThan(12);
+  await expect.poll(async () => (await info(page)).stats.states.gone ?? 0, { timeout: 12_000 }).toBe(0);
+});
+
+/**
+ * Half an hour of play in a few seconds: long enough for every kind of thing to be smashed many times over.
+ * Nothing may grow, break or get stuck.
+ */
+test('half an hour of wild play leaves memory, graphics and physics unchanged', async ({ page }) => {
+  await page.evaluate(() => { window.__paused = true; });
+  const cdp = await page.context().newCDPSession(page);
+  const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6; };
+  const play = (minutes: number) => page.evaluate(async (n) => {
+    for (let i = 0; i < n * 6; i++) { window.__fastForward!(10, true); await new Promise(requestAnimationFrame); }
+    await new Promise(requestAnimationFrame);
+  }, minutes);
+
+  await play(5); // let everything reach its working size first
+  const before = { ...(await info(page)), heap: await heap() };
+  await play(25);
+  const after = { ...(await info(page)), heap: await heap() };
+  console.log(`heap ${before.heap.toFixed(1)} -> ${after.heap.toFixed(1)} MB, geometries ${before.geometries} -> ${after.geometries}, bodies ${before.stats.bodies} -> ${after.stats.bodies}, rescues ${after.stats.rescues}, smashed ${JSON.stringify(after.stats.byKind)}`);
+  for (const kind of ['car', 'house', 'tree', 'lamp', 'hydrant', 'fence', 'bricks'] as const) expect(after.stats.byKind[kind], kind).toBeGreaterThan(8);
+  expect(after.geometries).toBe(before.geometries);
+  expect(after.textures).toBe(before.textures);
+  expect(after.stats.bodies).toBe(before.stats.bodies);
+  expect(after.stats.colliders).toBe(before.stats.colliders);
+  expect(after.stats.rescues).toBeLessThan(3);
+  expect(after.heap - before.heap).toBeLessThan(3);
+
+  // Left alone, the whole town puts itself back together.
+  await page.evaluate(() => window.__fastForward!(20));
+  const states = (await info(page)).stats.states;
+  expect((states.gone ?? 0) + (states.rebuilding ?? 0)).toBeLessThanOrEqual(1); // at most the one he is standing on
+});
+
+test('the first punches do not stutter', async ({ page }) => {
+  await page.waitForTimeout(400);
+  const longest = (ms: number) => page.evaluate(async (duration) => { let last = performance.now(), worst = 0; const end = last + duration; while (last < end) { await new Promise(requestAnimationFrame); const n = performance.now(); worst = Math.max(worst, n - last); last = n; } return worst; }, ms);
+  const usual = await longest(500);
+  await page.keyboard.down('KeyF');
+  const punching = await longest(2200);
+  await page.keyboard.up('KeyF');
+  console.log(`longest frame: ${usual.toFixed(0)} ms before, ${punching.toFixed(0)} ms during the first punches`);
+  expect(punching).toBeLessThan(usual + 25);
+});
