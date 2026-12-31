@@ -1,6 +1,6 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { touchLayout } from '../../src/input/touchLayout';
-import { playLocal } from './start';
+import { playLocal, ready } from './start';
 
 test.use({ hasTouch: true });
 
@@ -88,4 +88,21 @@ test('does not scroll, zoom or select', async ({ page }) => {
   await touch('touchMove', [0, 300, 100], [1, 900, 700]);
   await touch('touchEnd');
   expect(await page.evaluate(() => [visualViewport!.scale, scrollX, scrollY, String(getSelection())])).toEqual([1, 0, 0, '']);
+});
+
+test('fills the whole screen from the home screen, even when the page is told a height that is too short', async ({ page }) => {
+  // iOS can leave out the height of the status bar everywhere except in `vh`. Do the same here, and pretend to be
+  // started from the home screen, which Chrome cannot be told to be.
+  const missing = 24;
+  await page.route('**/*.css', async (route) => {
+    const response = await route.fetch();
+    const css = (await response.text()).replaceAll('100vh', `calc(100vh + ${missing}px)`);
+    await route.fulfill({ response, body: css.replace(/\(display-mode: ?standalone\)/, 'all') });
+  });
+  await page.reload();
+  await ready(page);
+  const height = (selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().height);
+  for (const selector of ['html', 'canvas', '.menu', '#cover']) expect(await height(selector), selector).toBe(820 + missing);
+  await page.getByRole('button', { name: 'Spela lokalt' }).click();
+  expect(await height('.touch-layer')).toBe(820); // the controls stay where they can surely be reached
 });

@@ -1,7 +1,19 @@
 * { margin: 0; box-sizing: border-box; }
 
+:root { --screen-height: 100%; }
+/*
+ * Started from the home screen, iOS can make the page one status bar shorter than the screen, which leaves a strip of
+ * bare background at the bottom. `100vh` is the whole screen even then, and a page that tall makes iOS correct itself.
+ * The touch controls do not use this: they stay within what the system says can be reached.
+ */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root { --screen-height: 100vh; }
+}
+
+html, body { height: var(--screen-height); }
+#root { height: 100%; }
+
 html, body, #root {
-  height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
   background: #8fd0ff;
@@ -24,6 +36,7 @@ canvas { display: block; }
 #cover {
   position: fixed;
   inset: 0;
+  height: var(--screen-height);
   z-index: 30;
   display: grid;
   place-items: center;
