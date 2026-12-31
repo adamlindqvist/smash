@@ -49,5 +49,5 @@ export function setUp({ at, pad, ball: home, things = [] }: Options) {
     }
     return false;
   };
-  return { scene, events, objects, player, input, smash, ball, heard, run, steer, walk, fragments };
+  return { scene, world, events, objects, player, input, smash, ball, heard, run, steer, walk, fragments };
 }

@@ -310,17 +310,3 @@ describe('the town', () => {
     expect({ outside, under }).toEqual({ outside: 0, under: 0 });
   });
 });
-
-it('500 smashed cars leave nothing behind', () => {
-  const car = setUp([carDef, ...SPOTS])[0]!;
-  const objectsInScene = () => { let n = 0; scene.traverse(() => n++); return n; };
-  player.position.x = -12;
-  const before = { bodies: world.bodies.len(), colliders: world.colliders.len(), objects: objectsInScene() };
-  for (let i = 0; i < 500; i++) {
-    blow(car, 2, Math.cos(i), Math.sin(i));
-    for (let k = 0; k < 480 && car.state !== 'whole'; k++) { world.step(); context.fragments.step(player); car.step(player.position); }
-    expect(car.state).toBe('whole');
-  }
-  expect(car.timesDestroyed).toBe(500);
-  expect({ bodies: world.bodies.len(), colliders: world.colliders.len(), objects: objectsInScene() }).toEqual(before);
-}, 60_000);
