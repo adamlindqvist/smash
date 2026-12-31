@@ -55,6 +55,19 @@ describe('coins', () => {
     expect(coins.places).toEqual([]);
   });
 
+  it('leap up over his head before they are his, also when they were about to disappear', () => {
+    const { thing, coins, wait } = one('hydrant'), matrix = new THREE.Matrix4();
+    const height = () => { coins.render(0, { x: 0, z: 0 }); coins.mesh.getMatrixAt(0, matrix); return coins.mesh.count ? matrix.elements[13]! : null; };
+    thing.hit({ ...blow, power: 9 });
+    const at = { ...coins.places[0]!, y: 0 };
+    wait(19.78); // blinking, but not gone just now
+    expect(height()).toBeLessThan(1);
+    wait(0.24, at);
+    expect(height()).toBeGreaterThan(2.5);
+    wait(0.4, at);
+    expect(height()).toBeNull();
+  });
+
   it('that nobody wants disappear, and there are never too many', () => {
     const { thing, coins, wait } = one('lighthouse');
     for (let i = 0; i < 9; i++) { thing.hit({ ...blow, power: 9 }); thing.reset(); }

@@ -21,6 +21,8 @@ export interface GameEvents {
   };
   /** Somebody picked up a coin. */
   coin: Whose & Vec3Like;
+  /** That coin has leapt up over the head of whoever took it, and glitters there. */
+  glitter: Vec3Like;
   /** Both fists into the ground. */
   slam: Whose & Vec3Like;
   /** Water shoots up here for a while. */

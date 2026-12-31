@@ -3,6 +3,7 @@ import { coins as worth } from '../config/coins';
 import { palette as c } from '../config/palette';
 import { tuning } from '../config/tuning';
 import type { Emitter, Vec3Like } from '../core/events';
+import { clamp } from '../core/math';
 import type { Destructible } from '../destruction/destructible';
 import { castSimpleShadow, cylinder, Sculpt } from '../render/geometry';
 import type { Materials } from '../render/materials';
@@ -14,8 +15,14 @@ const STEP = tuning.physics.step, TAU = Math.PI * 2;
 const CAPACITY = 60;
 /** Seconds in the air, until they can be picked up, on the ground in all, and blinking at the end of that. */
 const FLIGHT = 0.6, LIFETIME = 20, BLINKING = 3;
-/** Seconds between coins from the same thing, and that it takes one to fly to whoever took it. */
-const STAGGER = 0.05, GRAB = 0.16;
+/** Seconds between coins from the same thing. */
+const STAGGER = 0.05;
+/** Whoever takes one gets to see it: it leaps up over his head, glitters there for a moment and dives into him. Seconds since he took it. Short and small: he will take hundreds. */
+const GLITTERS = 0.1, RISEN = 0.18, DIVES = 0.24, GRAB = 0.38;
+/** How high above his feet it hangs and where it goes in, and how much it grows on the way up. */
+const OVERHEAD = 2.9, CHEST = 1.3, GROWTH = 0.12;
+/** Beside each other over his head, when he takes several at once. */
+const ABREAST = [0, 0.55, -0.55] as const;
 /** How near he must be, from his middle to the coin's, and how high above it he can be. Generous: small thumbs do not steer that well. */
 const REACH = 1.15, REACH_UP = 1.7;
 /** Buster must be able to stand where a coin lies, or he might not get to it. */
@@ -47,6 +54,9 @@ function shape(): THREE.BufferGeometry {
 /** The same thousandth of a unit on every iPad, although only the others get rounded numbers. */
 const even = (v: number) => Math.round(v * 1000) / 1000;
 
+/** Where the coin with this number hangs over his head. */
+const overhead = ({ x, y, z }: Vec3Like, n: number): Vec3Like => ({ x: x + ABREAST[n % 3]!, y: y + groundHeight(x, z) + OVERHEAD, z });
+
 /**
  * Coins that jump out of what was smashed and lie on the ground until somebody runs over them. Where they land
  * follows from what was hit and how, so everybody in town sees the same coins without being told.
@@ -64,6 +74,7 @@ export class LooseCoins {
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly at = new THREE.Vector3();
+  private readonly goal = new THREE.Vector3();
   private readonly size = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 1, 0);
 
@@ -107,13 +118,18 @@ export class LooseCoins {
     const { x, y, z } = player.position;
     for (const coin of this.coins) {
       coin.age += STEP;
-      if (coin.by) coin.taken += STEP;
+      if (coin.by) {
+        const before = coin.taken;
+        coin.taken += STEP;
+        if (before < GLITTERS && coin.taken >= GLITTERS) this.events.emit('glitter', overhead(coin.by, coin.n));
+      }
       else if (coin.age > FLIGHT && y < REACH_UP && (coin.x - x) ** 2 + (coin.z - z) ** 2 < REACH ** 2) {
         this.grab(coin, player.position, false);
         this.onTaken?.(coin.object, coin.round, coin.n);
       }
     }
-    if (this.coins.some((k) => k.taken > GRAB || k.age > LIFETIME)) this.coins = this.coins.filter((k) => k.taken <= GRAB && k.age <= LIFETIME);
+    const done = (k: Coin) => (k.by ? k.taken > GRAB : k.age > LIFETIME);
+    if (this.coins.some(done)) this.coins = this.coins.filter((k) => !done(k));
   }
 
   render(dt: number, focus: { x: number; z: number }): void {
@@ -126,11 +142,13 @@ export class LooseCoins {
       if (t === 1) this.at.y += Math.abs(Math.sin((age - FLIGHT) * 9)) * 0.3 * Math.exp(-(age - FLIGHT) * 4) + Math.sin(this.time * 3 + n) * 0.05;
       let size = Math.min(1, 0.4 + age * 5);
       if (by) {
-        const k = Math.min(1, taken / GRAB);
-        this.at.lerp({ x: by.x, y: by.y + groundHeight(by.x, by.z) + 1.3, z: by.z } as THREE.Vector3, k);
-        size *= 1 - 0.6 * k;
+        const up = 1 - (1 - Math.min(1, taken / RISEN)) ** 3, down = clamp((taken - DIVES) / (GRAB - DIVES), 0, 1) ** 2;
+        const top = overhead(by, n);
+        this.goal.set(top.x + (by.x - top.x) * down, top.y + (CHEST - OVERHEAD) * down, top.z);
+        this.at.lerp(this.goal, up);
+        size *= (1 + GROWTH * up) * (1 - 0.8 * down);
       }
-      this.mesh.setMatrixAt(i++, this.m.compose(this.at, this.q.setFromAxisAngle(this.up, age * (t < 1 ? 13 : 3.2) + n), this.size.setScalar(size)));
+      this.mesh.setMatrixAt(i++, this.m.compose(this.at, this.q.setFromAxisAngle(this.up, age * (t < 1 ? 13 : 3.2) + taken * 14 + n), this.size.setScalar(size)));
     }
     this.mesh.count = i;
     this.mesh.visible = i > 0;

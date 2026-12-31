@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import { cameraOffset } from '../camera/cameraOffset';
-import { palette } from '../config/palette';
 import type { Emitter } from '../core/events';
 import type { ObjectKind } from '../destruction/types';
 import type { FragmentPool } from '../destruction/fragments';
 import type { Materials } from '../render/materials';
 import { HEDGE_LINE, isSea, surfaceHeight, WATER_LEVEL } from '../world/layout';
 import { Bursts } from './burst';
-import { Debris, Drops, Dust, Leaves } from './particles';
+import { Debris, Drops, Dust, Glints, Leaves } from './particles';
 import { Rings } from './rings';
 import { Trails } from './trails';
 
@@ -24,6 +23,7 @@ export class FxSystem {
   private readonly debris: Debris;
   private readonly leaves: Leaves;
   private readonly drops: Drops;
+  private readonly glints: Glints;
   private readonly trails: Trails;
   private readonly fountains: { x: number; y: number; z: number; left: number; owed: number }[] = [];
   private mirrored = false;
@@ -39,6 +39,7 @@ export class FxSystem {
     this.debris = new Debris(scene, materials.groundSwarm);
     this.leaves = new Leaves(scene, materials.groundSwarm);
     this.drops = new Drops(scene, materials.plasticSwarm);
+    this.glints = new Glints(scene, facing);
     this.trails = new Trails(scene, toCamera);
     this.listen(events);
   }
@@ -63,7 +64,7 @@ export class FxSystem {
         this.dust.puff(p.x + dirX * 0.5 + Math.cos(a) * reach, floor, p.z + dirZ * 0.5 + Math.sin(a) * reach, kind === 'house' ? 0.38 : final && !small ? 0.3 : 0.22, Math.cos(a) * speed, Math.sin(a) * speed);
       }
     });
-    events.on('coin', ({ x, y, z }) => this.debris.throw(4, x, y, z, 0, 0, 0.6, surfaceHeight(x, z), [palette.coin, palette.coinLight]));
+    events.on('glitter', ({ x, y, z }) => this.glints.sparkle(x, y, z));
     events.on('slam', ({ x, z }) => {
       const floor = surfaceHeight(x, z);
       this.bursts.show(x, floor + 0.35, z, 1.7, false);
@@ -118,12 +119,12 @@ export class FxSystem {
       for (; f.owed >= 1; f.owed--) this.drops.spout(f.x, f.y, f.z, strength);
       if (f.left <= 0) this.fountains.splice(i, 1);
     }
-    for (const swarm of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops]) swarm.update(dt);
+    for (const swarm of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops, this.glints]) swarm.update(dt);
     if (moving) this.trails.update(dt);
   }
 
   stopFountains(): void { this.fountains.length = 0; }
 
   /** Shows one of everything, so the graphics card has seen it all before the first punch. */
-  warm(visible: boolean): void { for (const part of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops, this.trails]) part.warm(visible); }
+  warm(visible: boolean): void { for (const part of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops, this.glints, this.trails]) part.warm(visible); }
 }

@@ -178,3 +178,41 @@ export class Drops extends Swarm {
   }
   protected sizeOver(t: number): number { return t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3; }
 }
+
+/** A flat star with four long points. */
+function glint(): THREE.BufferGeometry {
+  const points = Array.from({ length: 8 }, (_, i) => { const a = (i / 8) * Math.PI * 2, r = i % 2 ? 0.27 : 1; return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r); });
+  return new THREE.ShapeGeometry(new THREE.Shape(points));
+}
+
+/** Golden stars that shoot out from a coin that somebody has taken. The view never turns, so they can be made facing it. */
+export class Glints extends Swarm {
+  private readonly right: THREE.Vector3;
+  private readonly up: THREE.Vector3;
+
+  constructor(scene: THREE.Object3D, facing: THREE.Quaternion) {
+    super(scene, glint().applyQuaternion(facing), new THREE.MeshBasicMaterial({ toneMapped: false, fog: false }), 60);
+    this.right = new THREE.Vector3(1, 0, 0).applyQuaternion(facing);
+    this.up = new THREE.Vector3(0, 1, 0).applyQuaternion(facing);
+  }
+
+  /** Evenly all around, as seen in the picture. Only a few: there will be many coins. */
+  sparkle(x: number, y: number, z: number, count = 5): void {
+    const { right, up } = this, first = random(0, Math.PI);
+    for (let i = 0; i < count; i++) {
+      const a = first + (i / count) * Math.PI * 2, big = i % 2 === 0, speed = big ? random(5, 6) : random(3.5, 4.5), u = Math.cos(a), v = Math.sin(a);
+      this.add({
+        life: random(0.32, 0.45), size: big ? random(0.22, 0.28) : random(0.14, 0.18), x: x + (right.x * u + up.x * v) * 0.6, y: y + (right.y * u + up.y * v) * 0.6, z: z + (right.z * u + up.z * v) * 0.6,
+        vx: (right.x * u + up.x * v) * speed, vy: (right.y * u + up.y * v) * speed, vz: (right.z * u + up.z * v) * speed, rx: 0, ry: 0, spin: 0, floor: 0,
+      }, big ? c.coin : i % 4 === 1 ? c.white : c.coinLight);
+    }
+  }
+
+  protected move(p: Particle, dt: number): void {
+    const drag = Math.exp(-6 * dt);
+    p.vx *= drag; p.vy *= drag; p.vz *= drag;
+    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+  }
+  /** Out at once, then a twinkle while it goes out. */
+  protected sizeOver(t: number): number { return t < 0.15 ? 0.5 + 3.3 * t : (1 - ((t - 0.15) / 0.85) ** 2) * (0.85 + 0.15 * Math.cos((t - 0.15) * 22)); }
+}
