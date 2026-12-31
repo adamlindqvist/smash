@@ -16,7 +16,6 @@ import { Destructible, type DestructionContext } from './destruction/destructibl
 import { FragmentPool } from './destruction/fragments';
 import { LooseBricks } from './destruction/looseBricks';
 import type { ObjectKind } from './destruction/types';
-import { ContactShadows } from './fx/contactShadows';
 import { DRAW_ORDER } from './fx/drawOrder';
 import { FxSystem } from './fx/fxSystem';
 import type { InputState } from './input/inputState';
@@ -89,7 +88,6 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   const crabs = new Crabs(scene, materials, events, objects, toys.crabs);
   const coins = new LooseCoins(scene, materials, events, objects, toys.trampolines);
   context.onSmashed = (object, hit) => coins.drop(object, hit);
-  const contact = new ContactShadows(scene, objects, balls, toys.trampolines, coins);
   const fx = new FxSystem(scene, materials, events), seeThrough = new SeeThrough(objects, materials), shadows = new ShadowCulling();
   const detachAudio = attachAudio(events, player.position), detachKeyboard = attachKeyboard(input);
 
@@ -248,7 +246,6 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       for (const friend of company) { const { x, z } = friend.position; friend.render(dt, groundHeight(x, z) + trampolines.lift(x, z), view); }
       coop.report(performance.now());
 
-      contact.update(view, places);
       fx.update(dt, played > 0, fragments);
       camera.update(view, player.velocity, played);
       camera.apply(threeCamera, dt);

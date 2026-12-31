@@ -4,7 +4,7 @@ import { palette as c } from '../config/palette';
 import { tuning } from '../config/tuning';
 import type { Emitter, Vec3Like } from '../core/events';
 import type { Destructible } from '../destruction/destructible';
-import { cylinder, Sculpt } from '../render/geometry';
+import { castSimpleShadow, cylinder, Sculpt } from '../render/geometry';
 import type { Materials } from '../render/materials';
 import { isInside } from '../world/bounds';
 import { groundHeight, HEDGE_LINE, isBeach, surfaceHeight } from '../world/layout';
@@ -69,9 +69,10 @@ export class LooseCoins {
 
   constructor(scene: THREE.Scene, materials: Materials, private readonly events: Emitter, private readonly objects: readonly Destructible[], private readonly pads: readonly { x: number; z: number }[]) {
     this.solid = objects.filter((o) => !o.isFragile);
-    this.mesh = new THREE.InstancedMesh(shape(), materials.plasticSwarm, CAPACITY);
+    this.mesh = castSimpleShadow(new THREE.InstancedMesh(shape(), materials.plasticSwarm, CAPACITY));
     for (let i = 0; i < CAPACITY; i++) this.mesh.setColorAt(i, new THREE.Color(0xffffff)); // like everything else drawn with this material
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial(); // its own, for the same reason that the crabs have one
     this.mesh.frustumCulled = false;
     this.mesh.count = 0;
     this.mesh.visible = false;

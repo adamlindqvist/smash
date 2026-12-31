@@ -136,11 +136,6 @@ export class Destructible {
 
   get canBeHit(): boolean { return this.state === 'whole' || this.state === 'damaged'; }
   get isFragile(): boolean { return this.def.fragile ?? false; }
-  /** How much of it stands on the ground, 0-1: grows while it is being rebuilt. */
-  get grounded(): number {
-    if (this.state === 'gone') return this.def.remains ? 1 : 0;
-    return this.state === 'rebuilding' ? clamp(1 - this.timer / this.def.rebuildTime, 0, 1) : 1;
-  }
   get isWhole(): boolean { return this.state === 'whole'; }
 
   /** Point on its outline nearest to (x, z), and how far away that is. */

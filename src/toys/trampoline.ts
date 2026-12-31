@@ -8,7 +8,7 @@ import { Spring } from '../core/spring';
 import type { InputState } from '../input/inputState';
 import { collision, RAPIER } from '../physics/world';
 import type { Attack } from '../player/smash';
-import { cylinder, roundedBox, Sculpt } from '../render/geometry';
+import { castSimpleShadow, cylinder, roundedBox, Sculpt } from '../render/geometry';
 import type { Materials } from '../render/materials';
 import { groundHeight } from '../world/layout';
 
@@ -60,7 +60,7 @@ export class Trampolines {
     const frameShape = frame(), matShape = mat();
     this.pads = places.map(({ x, z }, i) => {
       const root = new THREE.Group(), edge = new THREE.Mesh(frameShape, materials.plastic), cloth = new THREE.Mesh(matShape, materials.plastic), y = groundHeight(x, z);
-      edge.receiveShadow = cloth.receiveShadow = true;
+      castSimpleShadow(edge).receiveShadow = cloth.receiveShadow = true;
       root.position.set(x, y, z);
       root.add(edge, cloth);
       this.meshes.push(edge, cloth);

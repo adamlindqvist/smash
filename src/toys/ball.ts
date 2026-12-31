@@ -71,8 +71,6 @@ export class Ball implements Target {
   }
 
   get position(): THREE.Vector3 { return this.to; }
-  /** How close to the ground it is, 0-1, for the darkness under it. */
-  get presence(): number { return this.size * clamp(1 - (this.to.y - R - groundHeight(this.to.x, this.to.z)) / 1.5, 0, 1); }
 
   get canBeHit(): boolean { return this.size > 0.8 && this.to.y < 2.4; }
   nearestPoint(x: number, z: number): { x: number; z: number; distance: number } {
