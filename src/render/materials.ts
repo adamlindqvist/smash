@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { palette } from '../config/palette';
 import type { Quality } from '../config/quality';
+import { useLeanShaders } from './leanShaders';
 
 const CLEARCOAT = 0.55;
 
@@ -13,6 +14,7 @@ export interface Materials {
 }
 
 export function createMaterials(): Materials {
+  useLeanShaders();
   return {
     plastic: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, clearcoat: CLEARCOAT, clearcoatRoughness: 0.18 }),
     ground: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 }),

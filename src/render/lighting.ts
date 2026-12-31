@@ -65,6 +65,17 @@ export function fitShadowArea(camera: THREE.PerspectiveCamera, sun: THREE.Vector
   return best!;
 }
 
+/**
+ * three would make this itself, but with 24-bit depth and a four-byte colour picture that nobody looks at. On an
+ * iPad, where memory is slow, writing all of that every frame costs more than drawing the shadows.
+ */
+function createShadowMap({ x, y }: THREE.Vector2): THREE.WebGLRenderTarget {
+  const depthTexture = new THREE.DepthTexture(x, y, THREE.UnsignedShortType);
+  depthTexture.compareFunction = THREE.LessEqualCompare;
+  depthTexture.minFilter = depthTexture.magFilter = THREE.LinearFilter;
+  return new THREE.WebGLRenderTarget(x, y, { format: THREE.RedFormat, depthTexture });
+}
+
 export interface Lighting {
   sun: THREE.DirectionalLight;
   /** Call when the shape of the picture changes. */
@@ -73,11 +84,12 @@ export interface Lighting {
   setQuality(q: Quality): void;
 }
 
-export function createLighting(scene: THREE.Scene, quality: Quality): Lighting {
+/** `softShadows` is false where three has to fall back on hard-edged ones, which need another kind of map. */
+export function createLighting(scene: THREE.Scene, quality: Quality, softShadows = true): Lighting {
   const sun = new THREE.DirectionalLight(0xfff1da, 2.9), { shadow } = sun;
   sun.castShadow = true;
   shadow.radius = 2.2;
-  shadow.mapSize.setScalar(quality.shadowMapSize);
+  let longestSide = quality.shadowMapSize;
   scene.add(sun, sun.target, new THREE.HemisphereLight(0xdfeaff, 0x9fb58a, 0.5));
 
   const direction = new THREE.Vector3(...tuning.sun.direction).normalize(), centre = new THREE.Vector3();
@@ -85,9 +97,14 @@ export function createLighting(scene: THREE.Scene, quality: Quality): Lighting {
   const before = TALLEST / direction.y + 2;
   let area: ShadowArea | null = null;
 
-  const sharpen = () => {
+  /** Gives the map the same shape as the area it covers, so that no part of it is wasted. */
+  const resize = () => {
     if (!area) return;
-    const texel = Math.max(area.width, area.height) / shadow.mapSize.x;
+    const texel = Math.max(area.width, area.height) / longestSide;
+    shadow.mapSize.set(Math.round(area.width / texel), Math.round(area.height / texel));
+    shadow.map?.depthTexture?.dispose();
+    shadow.map?.dispose();
+    shadow.map = softShadows ? createShadowMap(shadow.mapSize) : null;
     shadow.bias = -0.012 / shadow.camera.far;
     shadow.normalBias = texel * 1.3;
   };
@@ -99,25 +116,23 @@ export function createLighting(scene: THREE.Scene, quality: Quality): Lighting {
       Object.assign(shadow.camera, { left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2, near: 0.1, far: depth + before + 1 });
       shadow.camera.up.copy(up);
       shadow.camera.updateProjectionMatrix();
-      sharpen();
+      resize();
     },
     /** Carries the shadow area along with the camera in whole texels, so that shadow edges stay perfectly still. */
     follow({ position: eye }) {
       if (!area) return;
-      const { right, up, left, width, bottom, height, nearest } = area, size = shadow.mapSize.x;
+      const { right, up, left, width, bottom, height, nearest } = area, { x: columns, y: rows } = shadow.mapSize;
       const snap = (v: number, texel: number) => Math.round(v / texel) * texel;
       centre.copy(direction).multiplyScalar(eye.dot(direction) + nearest);
-      centre.addScaledVector(right, snap(eye.dot(right) + left + width / 2, width / size));
-      centre.addScaledVector(up, snap(eye.dot(up) + bottom + height / 2, height / size));
+      centre.addScaledVector(right, snap(eye.dot(right) + left + width / 2, width / columns));
+      centre.addScaledVector(up, snap(eye.dot(up) + bottom + height / 2, height / rows));
       sun.position.copy(centre).addScaledVector(direction, before);
       sun.target.position.copy(centre);
     },
     setQuality(q) {
-      if (shadow.mapSize.x === q.shadowMapSize) return;
-      shadow.mapSize.setScalar(q.shadowMapSize);
-      shadow.map?.dispose();
-      shadow.map = null;
-      sharpen();
+      if (longestSide === q.shadowMapSize) return;
+      longestSide = q.shadowMapSize;
+      resize();
     },
   };
 }

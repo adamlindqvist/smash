@@ -21,7 +21,7 @@ const MAX_FRAME = 0.1;
 
 function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: (dpr: number) => void, input: InputState) {
   const materials = createMaterials();
-  const lighting = createLighting(scene, qualityLevels[useSettings.getState().quality]);
+  const lighting = createLighting(scene, qualityLevels[useSettings.getState().quality], renderer.shadowMap.type === THREE.PCFShadowMap);
   scene.background = createSky();
   scene.environment = createEnvironment(renderer);
   scene.environmentIntensity = 0.6;

@@ -15,7 +15,14 @@ export const qualityLevels: Record<QualityName, Quality> = {
   high: { maxDpr: 2, shadowMapSize: 3584, clearcoat: true },
 };
 
-export const defaultQuality: QualityName = 'medium';
+/**
+ * Where to start. Web pages are not told which iPad they run on, but the ones with the smaller screens, up to the
+ * iPad Pro 10.5" from 2017, are also the older ones. Starting low there spares them the first slow seconds.
+ */
+export function startQuality(screen: { width: number; height: number }, touch: boolean): QualityName {
+  const short = Math.min(screen.width, screen.height), long = Math.max(screen.width, screen.height);
+  return touch && short >= 700 && long <= 1112 ? 'low' : 'medium';
+}
 
 /** Per-frame ceilings, shadow pass included. The town needs more draw calls than the single car did. */
 export const budget = { drawCalls: 300, triangles: 450_000, busterTriangles: 25_000, carTriangles: 12_000, houseTriangles: 15_000 };

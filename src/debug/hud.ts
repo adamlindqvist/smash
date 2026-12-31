@@ -21,7 +21,7 @@ export function createHud(renderer: THREE.WebGLRenderer, letBotPlay: (playing: b
 
   let last = performance.now(), shownAt = last;
   let recent: number[] = [];
-  let test: { index: number; startedAt: number; times: number[]; done: [QualityName, FrameSummary][] } | null = null;
+  let test: { index: number; startedAt: number; times: number[]; done: [QualityName, FrameSummary][]; before: QualityName } | null = null;
 
   const showQuality = () => { qualityButton.textContent = `Kvalitet: ${LABEL[useSettings.getState().quality]}`; };
   showQuality();
@@ -31,21 +31,21 @@ export function createHud(renderer: THREE.WebGLRenderer, letBotPlay: (playing: b
     setQuality(LEVELS[(LEVELS.indexOf(quality) + 1) % LEVELS.length]!);
   };
   testButton.onclick = () => {
-    test = { index: 0, startedAt: performance.now(), times: [], done: [] };
+    test = { index: 0, startedAt: performance.now(), times: [], done: [], before: useSettings.getState().quality };
     useSettings.getState().setQuality(LEVELS[0]!);
     testButton.disabled = qualityButton.disabled = true;
     results.hidden = true;
     letBotPlay(true); // the same wild play on every level
   };
 
-  function finish(done: [QualityName, FrameSummary][]): void {
+  function finish(done: [QualityName, FrameSummary][], before: QualityName): void {
     results.hidden = false;
     results.innerHTML = '<tr><th>Nivå</th><th>FPS</th><th>Sämst</th><th>Sena</th></tr>' + done.map(([q, s]) =>
       `<tr><td>${LABEL[q]}</td><td>${s.fps.toFixed(1)}</td><td>${s.worstMs.toFixed(0)} ms</td><td>${s.slowPercent.toFixed(1)} %</td></tr>`).join('');
     if (looksCapped(done.map(([, s]) => s))) results.innerHTML += '<tr><td colspan="4">⚠️ Låst till 30 FPS. Stäng av lågeffektläget och testa igen.</td></tr>';
     testButton.disabled = qualityButton.disabled = false;
     testButton.textContent = 'Testa igen';
-    useSettings.getState().setQuality('medium');
+    useSettings.getState().setQuality(before);
     letBotPlay(false);
     test = null;
   }
@@ -57,7 +57,7 @@ export function createHud(renderer: THREE.WebGLRenderer, letBotPlay: (playing: b
     testButton.textContent = `Testar ${test.index + 1}/${LEVELS.length} …`;
     if (elapsed < SETTLE_MS + MEASURE_MS) return;
     test.done.push([LEVELS[test.index]!, summarize(test.times)]);
-    if (++test.index === LEVELS.length) return finish(test.done);
+    if (++test.index === LEVELS.length) return finish(test.done, test.before);
     test.startedAt = now;
     test.times = [];
     useSettings.getState().setQuality(LEVELS[test.index]!);

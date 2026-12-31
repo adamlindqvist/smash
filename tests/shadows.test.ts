@@ -46,14 +46,15 @@ describe('the shadow area', () => {
   });
 
   it('is no larger than it has to be, so that shadows stay sharp', () => {
-    const { lighting } = setUp(1.44), { left, right, top, bottom } = lighting.sun.shadow.camera;
-    expect((right - left) / qualityLevels.medium.shadowMapSize).toBeLessThan(0.009);
-    expect((top - bottom) / qualityLevels.medium.shadowMapSize).toBeLessThan(0.009);
+    const { lighting } = setUp(1.44), { camera: { left, right, top, bottom }, mapSize } = lighting.sun.shadow;
+    expect((right - left) / mapSize.x).toBeLessThan(0.009);
+    expect((top - bottom) / mapSize.y).toBeLessThan(0.009);
+    expect(Math.max(mapSize.x, mapSize.y)).toBeLessThanOrEqual(qualityLevels.medium.shadowMapSize + 1);
   });
 
   it('moves in whole pixels, so that the edges of shadows do not crawl', () => {
-    const { lookFrom, inShadowMap } = setUp(1.44), size = qualityLevels.medium.shadowMapSize, still = new THREE.Vector3(1, 0, 2);
-    const pixel = () => { const s = inShadowMap(still); return [(s.x * size) / 2, (s.y * size) / 2] as const; };
+    const { lighting, lookFrom, inShadowMap } = setUp(1.44), { mapSize } = lighting.sun.shadow, still = new THREE.Vector3(1, 0, 2);
+    const pixel = () => { const s = inShadowMap(still); return [(s.x * mapSize.x) / 2, (s.y * mapSize.y) / 2] as const; };
     lookFrom(0, 0.8, 0);
     const [x0, y0] = pixel();
     for (let i = 1; i < 60; i++) {

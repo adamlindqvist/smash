@@ -13,6 +13,7 @@ abstract class Swarm {
   readonly mesh: THREE.InstancedMesh;
   protected readonly items: Particle[];
   private next = 0;
+  private stirred = false;
 
   constructor(scene: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number) {
     this.mesh = new THREE.InstancedMesh(geometry, material, capacity);
@@ -28,6 +29,7 @@ abstract class Swarm {
   protected add(p: Omit<Particle, 'time'>, tint?: number): void {
     const i = this.next++ % this.items.length;
     Object.assign(this.items[i]!, p, { time: p.life });
+    this.stirred = true;
     if (tint !== undefined) {
       this.mesh.setColorAt(i, color.set(tint));
       this.mesh.instanceColor!.needsUpdate = true;
@@ -35,6 +37,8 @@ abstract class Swarm {
   }
 
   update(dt: number): void {
+    if (this.mesh.count === 0 && !this.stirred) return; // nothing in the air
+    this.stirred = false;
     let last = 0;
     this.items.forEach((p, i) => {
       p.life -= dt;
