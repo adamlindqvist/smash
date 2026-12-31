@@ -1,7 +1,7 @@
 import { useSession } from '../config/session';
 import { Link, useLink } from './link';
 
-const RELAY = 'wss://smash-relay.adamlindqvist.workers.dev';
+const RELAY = 'wss://smash-room.adamlindqvist.workers.dev';
 
 /** Only a page from this computer may use another relay (?relay=…), so that no link can lead the published game astray. */
 function relayAddress(): string {
