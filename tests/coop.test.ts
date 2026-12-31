@@ -47,7 +47,7 @@ describe('several iPads', () => {
     const car = a.objects.findIndex((o) => o.def.kind === 'car'), house = a.objects.findIndex((o) => o.def.kind === 'house'), tree = a.objects.findIndex((o) => o.def.kind === 'tree');
     strike(a.objects[car]!, 9); strike(a.objects[house]!, 1);
     strike(b.objects[tree]!, 9); // smashed before he came; in the host's town it stands
-    pair.run(0.3);
+    pair.run(3); // pieces in the air may still knock something over, which everybody should hear
     let noise = 0;
     b.events.on('impact', () => noise++);
     pair.enter('b');

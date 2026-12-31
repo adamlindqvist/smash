@@ -6,6 +6,7 @@ import { useSession } from './config/session';
 import { createInputState } from './input/inputState';
 import { pickShadowType } from './render/shadowSupport';
 import { Stage } from './Stage';
+import { Company } from './ui/Company';
 import { HomeButton } from './ui/HomeButton';
 import { Menu } from './ui/Menu';
 import { RotateHint } from './ui/RotateHint';
@@ -30,6 +31,7 @@ export function App() {
       </Canvas>
       {hasTouch && playing && <TouchOverlay input={input} />}
       <HomeButton />
+      <Company />
       <Menu />
       {hasTouch && <RotateHint />}
     </>

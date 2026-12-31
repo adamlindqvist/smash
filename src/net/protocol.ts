@@ -51,7 +51,11 @@ export function read(text: string): Message | null {
  */
 export function describeWorld(placements: readonly Placement[], toys: Toys): string {
   let hash = 2166136261;
-  const add = (v: string | number) => { for (const ch of `${v};`) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619); };
+  const add = (v: string | number) => {
+    // Browsers may disagree about the last decimals of a sine.
+    const text = typeof v === 'number' ? Math.floor(v * 100 + 0.3137) : v;
+    for (const ch of `${text};`) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619);
+  };
   for (const { def, spots } of placements) { add(def.kind); add(def.stages.length); for (const s of spots) { add(s.x); add(s.z); add(s.yaw); } }
   for (const { x, z } of [...toys.balls, ...toys.trampolines]) { add(x); add(z); }
   return `${VERSION}-${(hash >>> 0).toString(16)}`;

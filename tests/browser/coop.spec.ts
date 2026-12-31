@@ -28,6 +28,7 @@ test('two iPads meet, pick colours and smash the same town', async ({ browser })
   await button(b, 'Gul').tap();
   await expect.poll(async () => (await coop(a)).friends.length).toBe(1);
   await expect.poll(async () => (await coop(b)).friends.length).toBe(1);
+  for (const page of [a, b]) await expect(page.locator('.company .dot')).toHaveCount(2);
   const [one, two] = [await coop(a), await coop(b)];
   expect(Math.hypot(one.at.x - two.at.x, one.at.z - two.at.z)).toBeGreaterThan(1); // side by side, not in one another
 

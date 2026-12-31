@@ -86,3 +86,29 @@ test('the home button must be held, and leads back to a fresh start', async ({ p
   await expect.poll(async () => { const at = await focus(page); return Math.hypot(at.x - start.x, at.z - start.z); }).toBeLessThan(0.1);
   await expect(page.locator('.touch-layer')).toHaveCount(0);
 });
+
+test('shows when there is no contact, and the game goes on', async ({ page }) => {
+  await page.goto('/?relay=ws://127.0.0.1:1');
+  await ready(page);
+  await expect(page.locator('.company')).toHaveCount(0);
+  await button(page, 'Spela multiplayer').tap();
+  await button(page, 'Blå').tap();
+  await expect(page.locator('.company.lost')).toBeVisible();
+  await page.screenshot({ path: 'test-results/no-contact.png' });
+  await expect(page.locator('.touch-layer')).toBeVisible();
+  problems = problems.filter((p) => !p.includes('ERR_UNSAFE_PORT') && !p.includes('ERR_CONNECTION_REFUSED'));
+});
+
+test('an old page fetches the new version once, and never during play', async ({ page }) => {
+  let asked = 0;
+  await page.route('**/version.json*', (route) => { asked++; return route.fulfill({ json: { build: 'newer' } }); });
+  await page.goto('/?relay=ws://127.0.0.1:8787');
+  await page.waitForURL(/v=newer/);
+  await ready(page);
+  expect(new URL(page.url()).searchParams.get('relay')).toBe('ws://127.0.0.1:8787');
+  await button(page, 'Spela lokalt').tap();
+  const before = asked;
+  await page.waitForTimeout(500);
+  expect(asked).toBe(before);
+  await expect(page.locator('.touch-layer')).toBeVisible();
+});
