@@ -4,7 +4,7 @@ import { qualityLevels, type QualityName } from '../config/quality';
 import { useSettings } from '../config/settings';
 import { looksCapped, summarize, type FrameSummary } from './frameStats';
 
-const LABEL: Record<QualityName, string> = { minimal: 'Minst', low: 'Låg', medium: 'Mellan', high: 'Hög' };
+const LABEL: Record<QualityName, string> = { minimal: 'Minst', lower: 'Lägre', low: 'Låg', medium: 'Mellan', high: 'Hög' };
 const LEVELS = Object.keys(qualityLevels) as QualityName[];
 const SETTLE_MS = 1500, MEASURE_MS = 9000;
 

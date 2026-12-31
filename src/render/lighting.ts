@@ -3,18 +3,23 @@ import { palette } from '../config/palette';
 import type { Quality } from '../config/quality';
 import { tuning } from '../config/tuning';
 
+/** How strongly the studio below lights the scene. */
+export const ENVIRONMENT_INTENSITY = 0.6;
+/** Soft light from the sky and back up from the ground. As a lamp of its own it would have to be worked out for every pixel; here it is free. */
+const AMBIENT = { sky: 0xdfeaff, ground: 0x9fb58a, intensity: 0.5 };
+
 /** A small daylight studio, rendered once into the reflections that make plastic look like plastic. */
-export function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
-  const studio = new THREE.Scene();
+export function createEnvironment(renderer: THREE.WebGLRenderer, ambientLight = AMBIENT.intensity): THREE.Texture {
+  const studio = new THREE.Scene(), ambient = (hex: number) => ({ value: new THREE.Color(hex).multiplyScalar(ambientLight / Math.PI / ENVIRONMENT_INTENSITY) });
   studio.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 12), new THREE.ShaderMaterial({
-    side: THREE.BackSide,
+    side: THREE.BackSide, uniforms: { sky: ambient(AMBIENT.sky), ground: ambient(AMBIENT.ground) },
     vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 p;
+    fragmentShader: `varying vec3 p; uniform vec3 sky, ground;
       void main() {
         float y = normalize(p).y;
         vec3 c = mix(vec3(.92, .95, 1.), vec3(.55, .74, 1.), smoothstep(0., .8, y));
         c = mix(c, vec3(.52, .54, .52), 1. - smoothstep(-.25, .02, y));
-        gl_FragColor = vec4(c * .9, 1.);
+        gl_FragColor = vec4(c * .9 + mix(ground, sky, step(0., y)), 1.);
       }`,
   })));
   const softbox = (at: THREE.Vector3Tuple, w: number, h: number, intensity: number) => {
@@ -90,7 +95,7 @@ export function createLighting(scene: THREE.Scene, quality: Quality, softShadows
   sun.castShadow = true;
   shadow.radius = 2.2;
   let longestSide = quality.shadowMapSize;
-  scene.add(sun, sun.target, new THREE.HemisphereLight(0xdfeaff, 0x9fb58a, 0.5));
+  scene.add(sun, sun.target);
 
   const direction = new THREE.Vector3(...tuning.sun.direction).normalize(), centre = new THREE.Vector3();
   /** Room towards the sun for things outside the picture whose shadows fall into it. */

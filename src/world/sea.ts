@@ -96,8 +96,9 @@ export function createSea(materials: Materials): Sea {
   const water = new THREE.Mesh(surface(), waterMaterial(time)), far = new THREE.Mesh(island(), materials.ground), boat = new THREE.Mesh(sailboat(), materials.ground);
   water.receiveShadow = true;
   far.position.set(47, WATER_LEVEL, -9);
-  const count = Math.floor((2 * HEDGE_LINE) / 2.2), buoys = new THREE.InstancedMesh(buoy(), materials.ground, count);
+  const count = Math.floor((2 * HEDGE_LINE) / 2.2), buoys = new THREE.InstancedMesh(buoy(), materials.groundSwarm, count);
   buoys.receiveShadow = true;
+  for (let i = 0; i < count; i++) buoys.setColorAt(i, new THREE.Color(0xffffff)); // like everything else drawn with this material
   buoys.boundingSphere = new THREE.Sphere(new THREE.Vector3(BUOY_LINE, 0, 0), HEDGE_LINE + 1);
   group.add(water, far, boat, buoys);
   const update = (dt: number) => {
