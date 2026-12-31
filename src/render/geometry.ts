@@ -9,6 +9,14 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Vec3 = readonly [number, number, number];
 
+let coarse = false;
+/** Everything made inside `build` gets fewer facets, for figures that there are several of. */
+export function coarsely<T>(build: () => T): T {
+  coarse = true;
+  try { return build(); } finally { coarse = false; }
+}
+const facets = (n: number, least: number) => (coarse ? Math.max(least, Math.round(n * 0.62)) : n);
+
 /** Pieces smaller than this throw no shadow anybody would notice. */
 const TINY = 0.17;
 
@@ -41,7 +49,7 @@ export function weld(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
 export function roundedBox(w: number, h: number, d: number, radius = 0.05, segments = 1): THREE.BufferGeometry {
   const r = Math.min(radius, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
   const stand = Math.max(w, h, d) < TINY ? null : new THREE.BoxGeometry(w * 0.98, h * 0.98, d * 0.98);
-  return withShadow(weld(new RoundedBoxGeometry(w, h, d, segments, r)), stand);
+  return withShadow(weld(new RoundedBoxGeometry(w, h, d, facets(segments, 1), r)), stand);
 }
 
 /** The cheapest possible block: slanting sides that catch the light instead of bevels, and no underside or shadow. For small things in great numbers. */
@@ -71,7 +79,7 @@ export function taperedBox(
 }
 
 export const sphere = (r: number, segments = 20) =>
-  withShadow(weld(new THREE.SphereGeometry(r, segments, Math.round(segments / 2))), 2 * r < TINY ? null : weld(new THREE.SphereGeometry(r * 0.98, 9, 5)));
+  withShadow(weld(new THREE.SphereGeometry(r, facets(segments, 8), Math.round(facets(segments, 8) / 2))), 2 * r < TINY ? null : weld(new THREE.SphereGeometry(r * 0.98, 9, 5)));
 
 /** Upright cylinder with a small bevel; `bottomRadius` tapers it. */
 export function cylinder(r: number, h: number, bevel = 0.03, segments = 16, bottomRadius = r): THREE.BufferGeometry {
@@ -84,7 +92,7 @@ export function cylinder(r: number, h: number, bevel = 0.03, segments = 16, bott
 }
 
 export const lathe = (profile: readonly (readonly [number, number])[], segments = 20) =>
-  weld(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(Math.max(x, 0), y)), segments));
+  weld(new THREE.LatheGeometry(profile.map(([x, y]) => new THREE.Vector2(Math.max(x, 0), y)), facets(segments, 8)));
 
 /** Extrusion centred on z = 0 with a one-step bevel. */
 export function extrude(shape: THREE.Shape, depth: number, bevel = 0.03, curveSegments = 8): THREE.BufferGeometry {
@@ -125,7 +133,7 @@ export function ellipse(rx: number, ry: number, x = 0, y = 0): THREE.Shape {
 }
 
 /** Swept tube with a radius profile: the wavy, moulded hair locks. */
-export function lock(points: readonly Vec3[], radius: number, profile: (t: number) => number, rings = 16, sides = 9): THREE.BufferGeometry {
+export function lock(points: readonly Vec3[], radius: number, profile: (t: number) => number, rings = facets(16, 10), sides = facets(9, 6)): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
   const g = new THREE.TubeGeometry(curve, rings, 1, sides);
   const p = g.attributes.position as THREE.BufferAttribute;

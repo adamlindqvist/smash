@@ -6,30 +6,33 @@ export type AttackKind = 'punch' | 'overhead' | 'slam';
 /** Buster's fists, his ground slam, his feet as he runs, the big ball, or a piece that something else threw. */
 export type HitSource = 'fist' | 'slam' | 'run' | 'ball' | 'chain';
 
+/** Set on what the friend on the other iPad does. It is seen and heard, but neither shakes nor stops this picture. */
+interface Whose { remote?: boolean }
+
 /** Everything that systems tell each other about. Effects, sound and camera only ever listen. */
 export interface GameEvents {
   /** An attack begins. */
-  swing: { kind: AttackKind };
+  swing: Whose & Vec3Like & { kind: AttackKind };
   /** Something was hit. `final` means that it falls apart. */
-  impact: {
+  impact: Whose & {
     point: Vec3Like; dirX: number; dirZ: number; final: boolean; source: HitSource; kind: ObjectKind;
     /** Colours for the small debris, and how big the thing is. */
     bits: readonly number[]; radius: number;
   };
   /** Both fists into the ground. */
-  slam: Vec3Like;
+  slam: Whose & Vec3Like;
   /** Water shoots up here for a while. */
   fountain: Vec3Like & { seconds: number };
-  jump: Vec3Like;
-  land: Vec3Like & { speed: number };
-  step: Vec3Like;
+  jump: Whose & Vec3Like;
+  land: Whose & Vec3Like & { speed: number };
+  step: Whose & Vec3Like;
   /** A loose piece knocked against something. */
   clack: { speed: number };
   rebuild: Vec3Like & { size: number };
   /** Thrown into the air by a trampoline. `strength` is 0-1. */
-  bounce: Vec3Like & { strength: number };
+  bounce: Whose & Vec3Like & { strength: number };
   /** The big ball was kicked or bounced off something. */
-  ball: Vec3Like & { strength: number };
+  ball: Whose & Vec3Like & { strength: number };
   /** Something fell or stepped into the sea. `size` is 1 for the ball, less for a foot. */
   splash: Vec3Like & { size: number };
 }

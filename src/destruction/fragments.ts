@@ -36,6 +36,8 @@ export interface Launch {
   generation: number;
 }
 
+interface Kicker { readonly position: { x: number; y: number; z: number }; readonly velocity: { x: number; z: number } }
+
 /** A flying piece as seen by whatever it might hit. */
 export interface Projectile {
   x: number; y: number; z: number; vx: number; vz: number; speed: number;
@@ -109,9 +111,8 @@ export class FragmentPool {
 
   clear(): void { for (const f of this.items) if (f.mesh) this.release(f); }
 
-  /** After every physics step. `player` kicks away whatever he runs into. */
-  step(player: { position: { x: number; y: number; z: number }; velocity: { x: number; z: number } }): void {
-    const speed = Math.hypot(player.velocity.x, player.velocity.z);
+  /** After every physics step. Players kick away whatever they run into. */
+  step(...players: Kicker[]): void {
     for (const f of this.items) {
       if (!f.mesh) continue;
       f.age += STEP;
@@ -130,16 +131,20 @@ export class FragmentPool {
       if (f.speed - now > 2.2) this.events.emit('clack', { speed: f.speed - now });
       f.speed = now;
 
-      if (speed < 1 || f.age - f.kickedAt < 0.3 || f.age < 0.25) continue;
-      const dx = p.x - player.position.x, dz = p.z - player.position.z, d = Math.hypot(dx, dz) || 1;
-      if (d > 0.95 || p.y > player.position.y + 1.9 || dx * player.velocity.x + dz * player.velocity.z < 0) continue;
-      f.kickedAt = f.age;
-      const push = speed + t.kick;
-      f.body.setLinvel({ x: (dx / d) * push * 0.6 + (player.velocity.x / speed) * push * 0.6, y: 2.6, z: (dz / d) * push * 0.6 + (player.velocity.z / speed) * push * 0.6 }, true);
-      f.body.setAngvel({ x: dz * 9, y: 3, z: -dx * 9 }, true);
-      f.speed = push;
-      this.events.emit('clack', { speed: 4 });
+      if (f.age - f.kickedAt < 0.3 || f.age < 0.25) continue;
+      for (const player of players) this.kick(f, p, player);
     }
+  }
+
+  private kick(f: Fragment, p: { x: number; y: number; z: number }, { position: at, velocity: v }: Kicker): void {
+    const speed = Math.hypot(v.x, v.z), dx = p.x - at.x, dz = p.z - at.z, d = Math.hypot(dx, dz) || 1;
+    if (speed < 1 || d > 0.95 || p.y > at.y + 1.9 || dx * v.x + dz * v.z < 0) return;
+    f.kickedAt = f.age;
+    const push = speed + t.kick;
+    f.body.setLinvel({ x: (dx / d) * push * 0.6 + (v.x / speed) * push * 0.6, y: 2.6, z: (dz / d) * push * 0.6 + (v.z / speed) * push * 0.6 }, true);
+    f.body.setAngvel({ x: dz * 9, y: 3, z: -dx * 9 }, true);
+    f.speed = push;
+    this.events.emit('clack', { speed: 4 });
   }
 
   /** Every piece still flying fast enough to break something, for chain reactions. */

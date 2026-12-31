@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { budget } from '../../src/config/quality';
+import { playLocal, ready } from './start';
 
-const ready = (page: Page) => page.waitForFunction(() => document.body.classList.contains('ready'));
 const focus = (page: Page) => page.evaluate(() => ({ ...window.__smash!.focus }));
 
 let problems: string[];
@@ -37,8 +37,7 @@ for (const [place, x, z] of [['town', -4.2, -7.4], ['forest', -1.6, -24], ['beac
 });
 
 test('runs, jumps and resets with the keyboard', async ({ page }) => {
-  await page.goto('/');
-  await ready(page);
+  await playLocal(page);
   const start = await focus(page);
   expect(await page.evaluate(() => window.__smash!.softShadows)).toBe(true); // the startup check must not misfire
 
@@ -54,8 +53,7 @@ test('runs, jumps and resets with the keyboard', async ({ page }) => {
 });
 
 test('stops when the window loses focus while a key is held', async ({ page }) => {
-  await page.goto('/');
-  await ready(page);
+  await playLocal(page);
   await page.keyboard.down('KeyS');
   await page.waitForTimeout(200);
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));

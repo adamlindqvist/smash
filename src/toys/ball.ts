@@ -48,6 +48,16 @@ export class Ball implements Target {
   /** Seconds left of passing through loose pieces. */
   private passing = 0;
   private wet = false;
+  /**
+   * With several iPads, the one whose player touched it last decides where it goes; the others just show it.
+   * `turn` counts how often it has changed hands and `holder` says to whom, so that all agree on who was last.
+   */
+  mine = true;
+  turn = 0;
+  holder = 0;
+  /** What this iPad's own player is called as a holder. */
+  me = 0;
+  private readonly guide = { at: new THREE.Vector3(), velocity: new THREE.Vector3(), age: 0 };
   private size = 1;
 
   constructor(scene: THREE.Scene, world: RAPIER_NS.World, materials: Materials, private readonly events: Emitter, private readonly home: { x: number; z: number }, colors: readonly number[]) {
@@ -70,14 +80,32 @@ export class Ball implements Target {
     return { x: this.to.x + dx * k, z: this.to.z + dz * k, distance: Math.max(0, d - R) };
   }
   hit({ dirX, dirZ, power, source }: Hit): boolean {
+    this.claim();
     const slam = source === 'slam', speed = slam ? 9 : t.punchSpeed * (power > 1 ? 1.2 : 1);
     this.move(dirX * speed, slam ? 9 : 4.6, dirZ * speed);
     this.kicked(1);
     return true;
   }
 
+  get velocity(): RAPIER_NS.Vector { return this.body.linvel(); }
+
+  /** The friend's iPad says where it is. */
+  follow(turn: number, holder: number, x: number, y: number, z: number, vx: number, vy: number, vz: number): void {
+    if (this.mine || turn !== this.turn) this.sinceTouch = 0;
+    this.mine = false;
+    this.turn = turn;
+    this.holder = holder;
+    this.guide.at.set(x, y, z);
+    this.guide.velocity.set(vx, vy, vz);
+    this.guide.age = 0;
+  }
+
+  /** The friend's player kicked it, or it bounced off something over there. */
+  thump(strength: number): void { this.kicked(strength, true); }
+
   /** One fixed step, after the physics. */
-  step(player: Pusher, objects: readonly Destructible[]): void {
+  step(player: Pusher, objects: readonly Destructible[], friends: readonly Pusher[] = []): void {
+    if (!this.mine) this.obey();
     this.from.copy(this.to);
     this.fromTurn.copy(this.toTurn);
     const p = this.body.translation(), r = this.body.rotation(), v = this.body.linvel();
@@ -90,15 +118,17 @@ export class Ball implements Target {
 
     // A sudden change of speed means that it bounced off something.
     const jolt = Math.hypot(v.x - this.before.x, v.y - this.before.y, v.z - this.before.z);
-    if (jolt > 4 && this.sinceKick > 0.12) this.kicked(clamp(jolt / 16, 0.2, 0.8));
-    this.knockOver(objects);
+    if (this.mine && jolt > 4 && this.sinceKick > 0.12) this.kicked(clamp(jolt / 16, 0.2, 0.8));
+    if (this.mine) this.knockOver(objects);
     this.meet(player);
     this.float();
     const now = this.body.linvel(), flat = Math.hypot(now.x, now.z);
     if (flat > t.maxSpeed) this.body.setLinvel({ x: (now.x / flat) * t.maxSpeed, y: now.y, z: (now.z / flat) * t.maxSpeed }, true);
     this.before.copy(this.body.linvel());
 
-    const away = Math.hypot(p.x - player.position.x, p.z - player.position.z), strayed = Math.hypot(p.x - this.home.x, p.z - this.home.z) > 3;
+    if (!this.mine) return;
+    const distance = ({ position: at }: Pusher) => Math.hypot(p.x - at.x, p.z - at.z);
+    const away = Math.min(distance(player), ...friends.map(distance)), strayed = Math.hypot(p.x - this.home.x, p.z - this.home.z) > 3;
     // Left behind, it waits where it belongs, so that there is always a ball to be found there.
     if (!isInside(p.x, p.z, -0.6) || p.y < -1 || (strayed && away > 17 && this.sinceTouch > 8)) this.goHome();
   }
@@ -127,6 +157,28 @@ export class Ball implements Target {
     this.pressed = 0;
   }
 
+  /** From now on it is decided here where it goes. */
+  claim(): void {
+    if (this.mine) return;
+    this.holder = this.me;
+    this.mine = true;
+    this.turn++;
+  }
+
+  /** Glides to where it is on the other iPad, or pops up there if that is far away. */
+  private obey(): void {
+    const { at, velocity: v } = this.guide, p = this.body.translation();
+    // It has rolled on since the latest report, unless there should have been a new one by now.
+    if ((this.guide.age += STEP) < 0.25) at.addScaledVector(v, STEP);
+    const dx = at.x - p.x, dy = at.y - p.y, dz = at.z - p.z, jump = dx * dx + dy * dy + dz * dz > 16, k = jump ? 1 : 0.22;
+    this.body.setTranslation({ x: p.x + dx * k, y: p.y + dy * k, z: p.z + dz * k }, true);
+    this.body.setLinvel(v, true);
+    this.body.setAngvel({ x: v.z / R, y: 0, z: -v.x / R }, true);
+    if (!jump) return;
+    this.to.copy(at);
+    this.size = 0.001;
+  }
+
   private move(x: number, y: number, z: number): void {
     this.body.setLinvel({ x, y, z }, true);
     // Rolling the way it flies.
@@ -135,10 +187,10 @@ export class Ball implements Target {
     this.sinceTouch = 0;
   }
 
-  private kicked(strength: number): void {
+  private kicked(strength: number, remote = false): void {
     this.sinceKick = 0;
     this.squash.velocity -= 5 * strength;
-    this.events.emit('ball', { x: this.to.x, y: this.to.y, z: this.to.z, strength });
+    this.events.emit('ball', { x: this.to.x, y: this.to.y, z: this.to.z, strength, remote });
   }
 
   /** Fast enough, it breaks what it runs into. Things that fall apart hardly slow it down. */
@@ -165,6 +217,7 @@ export class Ball implements Target {
   private meet({ position: at, velocity }: Pusher): void {
     const dx = this.to.x - at.x, dz = this.to.z - at.z, d = Math.hypot(dx, dz) || 0.01, touch = R + tuning.player.radius;
     if (d > touch || this.to.y - R > at.y + 2 || this.to.y + R < at.y + 0.1) { this.pressed = 0; return; }
+    this.claim();
     const running = Math.hypot(velocity.x, velocity.z), ahead = (dx * velocity.x + dz * velocity.z) / d, v = this.body.linvel(), out = (v.x * dx + v.z * dz) / d;
     // Mostly the way he runs, so that it stays in front of him instead of slipping off to one side.
     const bx = running > 0.5 && ahead > 0 ? velocity.x / running : 0, bz = running > 0.5 && ahead > 0 ? velocity.z / running : 0;

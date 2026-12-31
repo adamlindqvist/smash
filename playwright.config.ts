@@ -15,5 +15,9 @@ export default defineConfig({
     launchOptions: { args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] },
   },
   // Vite allows one preview per project, so share the iPad server when it is already running.
-  webServer: { command: 'npx vite preview --host --port 4173 --strictPort', port: 4173, reuseExistingServer: true },
+  webServer: [
+    { command: 'npx vite preview --host --port 4173 --strictPort', port: 4173, reuseExistingServer: true },
+    // The relay as it runs at Cloudflare, but on this computer.
+    { command: 'npm --prefix relay run dev', port: 8787, reuseExistingServer: true },
+  ],
 });

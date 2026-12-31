@@ -2,9 +2,12 @@ import { Canvas } from '@react-three/fiber';
 import { useMemo } from 'react';
 import { NeutralToneMapping } from 'three';
 import { tuning } from './config/tuning';
+import { useSession } from './config/session';
 import { createInputState } from './input/inputState';
 import { pickShadowType } from './render/shadowSupport';
 import { Stage } from './Stage';
+import { HomeButton } from './ui/HomeButton';
+import { Menu } from './ui/Menu';
 import { RotateHint } from './ui/RotateHint';
 import { TouchOverlay } from './ui/TouchOverlay';
 
@@ -14,7 +17,7 @@ const params = new URLSearchParams(location.search);
 const hasTouch = params.has('touch') || matchMedia('(any-pointer: coarse)').matches;
 
 export function App() {
-  const input = useMemo(createInputState, []);
+  const input = useMemo(createInputState, []), playing = useSession((s) => s.screen === 'playing');
   const shadows = useMemo(() => ({ type: pickShadowType() }), []);
   return (
     <>
@@ -25,7 +28,9 @@ export function App() {
       >
         <Stage input={input} />
       </Canvas>
-      {hasTouch && <TouchOverlay input={input} />}
+      {hasTouch && playing && <TouchOverlay input={input} />}
+      <HomeButton />
+      <Menu />
       {hasTouch && <RotateHint />}
     </>
   );

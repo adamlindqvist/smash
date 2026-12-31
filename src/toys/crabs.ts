@@ -50,12 +50,14 @@ export class Crabs {
 
   get places(): readonly { x: number; z: number; hidden: number }[] { return this.crabs; }
 
-  update(dt: number, player: { x: number; z: number }): void {
+  update(dt: number, player: { x: number; z: number }, friends: readonly { x: number; z: number }[] = []): void {
     this.mesh.visible = player.x > HEDGE_LINE - 12;
     if (!this.mesh.visible) return;
     this.time += dt;
     this.crabs.forEach((k, i) => {
-      const dx = k.x - player.x, dz = k.z - player.z, d = Math.hypot(dx, dz) || 0.1;
+      let scary = player;
+      for (const f of friends) if (Math.hypot(k.x - f.x, k.z - f.z) < Math.hypot(k.x - scary.x, k.z - scary.z)) scary = f;
+      const dx = k.x - scary.x, dz = k.z - scary.z, d = Math.hypot(dx, dz) || 0.1;
       if (d < HIDE) k.hideFor = 1.6;
       else if (k.hideFor > 0 && d > SHY) k.hideFor -= dt;
       k.hidden = damp(k.hidden, k.hideFor > 0 ? 1 : 0, k.hideFor > 0 ? 16 : 5, dt);

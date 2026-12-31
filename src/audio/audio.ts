@@ -52,25 +52,29 @@ export function attachAudio(events: Emitter, listener: Vec3Like): () => void {
   };
   /** Quieter the farther away it happens, so chain reactions at the other end of town stay in the background. */
   const near = ({ x, z }: { x: number; z: number }) => clamp(1.15 - Math.hypot(x - listener.x, z - listener.z) / HEARING, 0, 1);
-  const speak = (chance: number, ...voices: SoundName[]) => { if (Math.random() < chance) play(voices[Math.floor(Math.random() * voices.length)]!, 1, 0.95 + Math.random() * 0.1); };
+  const speak = (chance: number, loud: number, ...voices: SoundName[]) => { if (Math.random() < chance) play(voices[Math.floor(Math.random() * voices.length)]!, loud, 0.95 + Math.random() * 0.1); };
 
-  events.on('swing', ({ kind }) => {
-    play(kind === 'punch' ? 'swing' : 'heave', 1, kind === 'slam' ? 1.2 : 1);
-    speak(kind === 'punch' ? 0.18 : 0.7, 'voiceHa', 'voiceHuh');
+  /** What this player does is always heard in full, what the friend does only from close by. */
+  const own = (e: Vec3Like & { remote?: boolean }) => (e.remote ? near(e) * 0.8 : 1);
+
+  events.on('swing', ({ kind, ...at }) => {
+    const loud = own(at);
+    play(kind === 'punch' ? 'swing' : 'heave', loud, kind === 'slam' ? 1.2 : 1);
+    speak(kind === 'punch' ? 0.18 : 0.7, loud, 'voiceHa', 'voiceHuh');
   });
-  events.on('impact', ({ point, final, source, kind }) => {
+  events.on('impact', ({ point, final, source, kind, remote }) => {
     const loud = near(point) * (source === 'chain' ? 0.75 : 1), { hit, broken, pitch, leaves } = material[kind];
-    if (source === 'fist') play('hit', 1, final ? 0.88 : 1);
+    if (source === 'fist') play('hit', own({ ...point, remote }), final ? 0.88 : 1);
     play(final ? broken : hit, loud * (final ? 1 : 0.7), pitch);
     if (leaves) play('leaves', loud);
   });
-  events.on('slam', () => { play('boom'); speak(0.4, 'voiceWoo'); });
+  events.on('slam', (at) => { play('boom', own(at)); speak(0.4, own(at), 'voiceWoo'); });
   events.on('fountain', (at) => play('water', near(at)));
-  events.on('land', ({ speed }) => play('land', clamp(speed / 12, 0.3, 1)));
-  events.on('step', () => play('step'));
-  events.on('jump', () => play('jump'));
+  events.on('land', ({ speed, ...at }) => play('land', own(at) * clamp(speed / 12, 0.3, 1)));
+  events.on('step', (at) => play('step', own(at)));
+  events.on('jump', (at) => play('jump', own(at)));
   events.on('clack', ({ speed }) => play('clack', clamp(speed / 7, 0.25, 1), 0.85 + Math.random() * 0.4));
-  events.on('bounce', ({ strength }) => { play('boing', 0.6 + 0.4 * strength, 0.85 + 0.25 * strength); if (strength > 0.6) speak(0.5, 'voiceWoo'); });
+  events.on('bounce', ({ strength, ...at }) => { play('boing', own(at) * (0.6 + 0.4 * strength), 0.85 + 0.25 * strength); if (strength > 0.6) speak(0.5, own(at), 'voiceWoo'); });
   events.on('ball', ({ strength, ...at }) => play('ball', near(at) * (0.35 + 0.65 * strength), 1.12 - 0.2 * strength));
   events.on('splash', ({ size, ...at }) => play('splash', near(at) * (0.35 + 0.65 * size), 1.25 - 0.35 * size));
   events.on('rebuild', (at) => play('rebuild', near(at) * 0.9));

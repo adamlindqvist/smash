@@ -100,6 +100,12 @@ export class Trampolines {
     this.events.emit('bounce', { x: pad.x, y: TOP, z: pad.z, strength: height / t.slamHeight });
   }
 
+  /** Somebody else took off from the one at (x, z). */
+  spring(x: number, z: number): void {
+    const pad = this.pads.find((p) => Math.hypot(p.x - x, p.z - z) < t.radius);
+    if (pad) pad.spring.velocity = 5;
+  }
+
   /** How much higher than the ground he should be drawn: up on the mat, and down with it when it gives. */
   lift(x: number, z: number): number {
     for (const pad of this.pads) {

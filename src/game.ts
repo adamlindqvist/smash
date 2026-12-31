@@ -4,9 +4,12 @@ import { FollowCamera } from './camera/followCamera';
 import { SeeThrough } from './camera/seeThrough';
 import { Animator, type Motion } from './character/animator';
 import { createBuster } from './character/busterModel';
+import type { Look } from './character/looks';
+import { Coop, type Wire } from './net/coop';
+import { describeWorld } from './net/protocol';
 import { tuning } from './config/tuning';
 import { FixedClock } from './core/clock';
-import { Emitter } from './core/events';
+import { Emitter, type Vec3Like } from './core/events';
 import { ChainReactions } from './destruction/chain';
 import { Destructible, type DestructionContext } from './destruction/destructible';
 import { FragmentPool } from './destruction/fragments';
@@ -19,6 +22,7 @@ import type { InputState } from './input/inputState';
 import { attachKeyboard } from './input/keyboard';
 import { createPhysicsWorld } from './physics/world';
 import { PlayerController, type PlayerView } from './player/controller';
+import { Friend } from './player/friend';
 import { Smash } from './player/smash';
 import type { Materials } from './render/materials';
 import { ShadowCulling } from './render/shadowCulling';
@@ -31,6 +35,8 @@ import type { Placement, Toys } from './world/town';
 
 /** While something is being rebuilt it is drawn piece by piece. More than this at once would be too much to draw. */
 const MAX_REBUILDING = 2;
+/** Where the second to fifth player begin, seen from the first. */
+const BESIDE = [[-2, -0.4], [-0.4, 2.4], [-3, 2], [-4.2, 0]] as const;
 
 export interface GameStats {
   bodies: number; colliders: number; fragments: number; objects: number;
@@ -44,12 +50,22 @@ export interface Game {
   /** Shows one of everything for a frame behind the loading picture, so nothing stutters the first time it appears. */
   warm(visible: boolean): void;
   stats(): GameStats;
+  /** Changes Buster's colours. */
+  setLook(look: Look): void;
+  /** Identifies this town to the friend's iPad. */
+  world: string;
+  /** Where the others are; for the tests. */
+  friends(): Vec3Like[];
+  /** How each thing stands, for comparing two iPads in the tests. */
+  condition(): string;
+  /** Puts everything back as it was at the start. */
+  reset(): void;
   /** Puts Buster somewhere else at once; only for tests and pictures. */
   place(x: number, z: number): void;
   dispose(): void;
 }
 
-export function createGame(scene: THREE.Scene, materials: Materials, input: InputState, placements: readonly Placement[], toys: Toys): Game {
+export function createGame(scene: THREE.Scene, materials: Materials, input: InputState, placements: readonly Placement[], toys: Toys, wire: Wire): Game {
   const events = new Emitter(), world = createPhysicsWorld();
   addGroundColliders(world);
   const fragments = new FragmentPool(world, events);
@@ -82,13 +98,37 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   let freeze = 0, rescues = 0, wasRescued = false;
   camera.snap(player.position);
 
-  const footing = () => ({ x: player.position.x, y: player.position.y, z: player.position.z });
   /** In the sea every step, leap and landing splashes. */
-  const splash = (size: number) => { const { x, y, z } = player.position; if (y > 0.3 || !isSea(x, z)) return false; events.emit('splash', { x, y: WATER_LEVEL, z, size }); return true; };
-  player.onJump = () => { splash(0.5); events.emit('jump', footing()); };
-  player.onLand = (speed) => { if (splash(speed > 8 ? 1 : 0.6)) return; if (smash.attack?.kind !== 'slam') events.emit('land', { ...footing(), speed }); };
-  animator.onStep = () => { if (!splash(0.25)) events.emit('step', footing()); };
-  events.on('impact', ({ point, dirX, dirZ, final, source, radius }) => {
+  function footfall(kind: 'jump' | 'land' | 'step', { x, y, z }: Vec3Like, speed: number, remote: boolean): void {
+    const wet = y <= 0.3 && isSea(x, z);
+    if (wet) events.emit('splash', { x, y: WATER_LEVEL, z, size: kind === 'jump' ? 0.5 : kind === 'step' ? 0.25 : speed > 8 ? 1 : 0.6 });
+    if (kind === 'jump') events.emit('jump', { x, y, z, remote });
+    else if (wet) return;
+    else if (kind === 'step') events.emit('step', { x, y, z, remote });
+    else events.emit('land', { x, y, z, speed, remote });
+  }
+  /** The first one is made beforehand, so that nothing stutters when he comes. */
+  const newFriend = () => new Friend(scene, materials.plastic), firstFriend = newFriend(), worldName = describeWorld(placements, toys);
+  const coop = new Coop(wire, worldName, {
+    context, objects, balls, trampolines, player, smash, events, footfall, newFriend, spare: [firstFriend],
+    // Not right on top of the others, who most likely began in the same place.
+    onJoined(others) {
+      const [x, z] = tuning.player.start, [dx, dz] = BESIDE[others - 1] ?? BESIDE[0]!;
+      if (Math.hypot(player.position.x - x, player.position.z - z) > 0.5) return;
+      player.place(x + dx, z + dz);
+      camera.snap(player.position);
+    },
+  });
+  player.onJump = () => { coop.jumped(); footfall('jump', player.position, 0, false); };
+  player.onLand = (speed) => {
+    // A slam makes its own, much bigger noise, but not in the water.
+    if (smash.attack?.kind === 'slam' && !isSea(player.position.x, player.position.z)) return;
+    coop.landed(speed);
+    footfall('land', player.position, speed, false);
+  };
+  animator.onStep = () => footfall('step', player.position, 0, false);
+  events.on('impact', ({ point, dirX, dirZ, final, source, radius, remote }) => {
+    if (remote) return;
     const big = final && radius > 1.05;
     if (source === 'chain') { if (big) camera.kick(dirX, dirZ, 0.3); return; }
     if (source === 'run') { camera.kick(dirX, dirZ, 0.2); return; }
@@ -99,24 +139,27 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     camera.kick(dirX, dirZ, big ? 1 : 0.65);
     if (big) camera.backOff();
   });
-  events.on('slam', ({ x, z }) => {
-    freeze = tuning.smash.bigHitStop;
-    camera.kick(0, 1, 1);
-    camera.backOff();
+  events.on('slam', ({ x, z, remote }) => {
+    if (!remote) {
+      freeze = tuning.smash.bigHitStop;
+      camera.kick(0, 1, 1);
+      camera.backOff();
+    }
     fragments.blast(x, z, tuning.smash.slam.radius + 1, tuning.smash.slam.blast);
   });
-  events.on('land', ({ speed }) => { if (speed > 8) camera.kick(0, 0.6, 0.35); });
+  events.on('land', ({ speed, remote }) => { if (speed > 8 && !remote) camera.kick(0, 0.6, 0.35); });
 
   function reset(): void {
     input.resetPressed = false;
     smash.cancel();
+    player.reset();
+    camera.snap(player.position);
+    if (coop.together) return; // the town belongs to the others as well
     fragments.clear();
     fx.stopFountains();
     for (const object of objects) object.reset();
     for (const ball of balls) ball.goHome();
     trampolines.reset();
-    player.reset();
-    camera.snap(player.position);
   }
 
   /** He runs straight through fences and piles of bricks. */
@@ -133,18 +176,19 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   }
 
   function step(): void {
+    const company = coop.friends, places = company.map((f) => f.position), leads = coop.leads;
     smash.step(input, player);
     trampolines.step(input, player, smash.attack);
     player.step(input, smash.drive);
     trample();
     world.step();
-    fragments.step(player);
+    fragments.step(player, ...company);
     chain.step();
-    for (const ball of balls) ball.step(player, objects);
+    for (const ball of balls) ball.step(player, objects, company);
     let rebuilding = objects.reduce((n, o) => n + (o.state === 'rebuilding' ? 1 : 0), 0);
     for (const object of objects) {
       const before = object.state;
-      object.step(player.position, rebuilding >= MAX_REBUILDING);
+      object.step(player.position, rebuilding >= MAX_REBUILDING, places, leads);
       if (before === 'gone' && object.state === 'rebuilding') rebuilding++;
     }
     if (player.isRescued && !wasRescued) rescues++;
@@ -155,6 +199,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     focus: buster.mesh.position,
     update(dt, threeCamera) {
       if (input.resetPressed) reset();
+      coop.update(performance.now());
 
       // Hit stop: the world holds its breath while camera, flash and dust carry on.
       const played = Math.max(0, dt - freeze);
@@ -165,7 +210,8 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       trampolines.render(played, view);
       view.y += groundHeight(view.x, view.z) + trampolines.lift(view.x, view.z);
       for (const ball of balls) ball.render(clock.alpha, played);
-      crabs.update(played, view);
+      const company = coop.friends, places = company.map((f) => f.position);
+      crabs.update(played, view, places);
       fragments.render(clock.alpha);
       for (const object of objects) object.render(dt);
       buster.mesh.position.set(view.x, view.y, view.z);
@@ -177,7 +223,10 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       player.landingSpeed = 0;
       animator.update(motion, played);
 
-      contact.update(view);
+      for (const friend of company) { const { x, z } = friend.position; friend.render(dt, groundHeight(x, z) + trampolines.lift(x, z), view); }
+      coop.report(performance.now());
+
+      contact.update(view, places);
       fx.update(dt, played > 0, fragments);
       camera.update(view, player.velocity, played);
       camera.apply(threeCamera, dt);
@@ -188,6 +237,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     warm(visible) {
       fx.warm(visible);
       seeThrough.warm(visible);
+      firstFriend.warm(visible);
       for (const mesh of [crabs.mesh, ...trampolines.meshes, ...balls.map((b) => b.mesh)]) { mesh.visible = true; mesh.frustumCulled = !visible; }
       if (visible) scene.add(samples); else samples.removeFromParent();
       // One broken object of every kind uploads all the parts; they share their shapes with the others.
@@ -204,6 +254,11 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       }
       return { bodies: world.bodies.len(), colliders: world.colliders.len(), fragments: fragments.activeCount, objects: objects.length, destroyed, byKind, states, rescues };
     },
+    setLook: buster.setLook,
+    world: worldName,
+    friends: () => coop.friends.map((f) => f.position),
+    condition: () => objects.map((o) => (o.state === 'rebuilding' ? `${o.round}.0.${o.spotIndex}` : `${o.round}.${o.stage}.${o.spotIndex}`)).join(' '),
+    reset,
     place(x, z) { player.place(x, z); camera.snap(player.position); },
     dispose() {
       detachKeyboard();

@@ -23,6 +23,8 @@ declare global {
     __fastForward?: (seconds: number, withBot?: boolean) => void;
     /** Only with ?test: puts Buster somewhere else. */
     __place?: (x: number, z: number) => void;
+    /** Where the others are and how everything stands, for comparing iPads. */
+    __coop?: () => { friends: { x: number; y: number; z: number }[]; condition: string };
     /** Only with ?test: stands still between calls to `__fastForward`. */
     __paused?: boolean;
   }
@@ -43,6 +45,11 @@ export function publishFrame(renderer: WebGLRenderer, view: Game, input: InputSt
   info.softShadows = renderer.shadowMap.type === PCFShadowMap;
   window.__smash = info;
   if (installed) info.stats = view.stats();
+}
+
+/** Nothing secret and nothing that changes the game, so it is always there. */
+export function installCoopView(view: Game): void {
+  window.__coop = () => { return { friends: view.friends().map((at) => ({ ...at })), condition: view.condition() }; };
 }
 
 let installed = false;

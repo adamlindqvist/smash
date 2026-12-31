@@ -1,0 +1,58 @@
+import type { AttackKind, HitSource } from '../core/events';
+import type { Placement, Toys } from '../world/town';
+
+/** Raise this when the messages below change. */
+const VERSION = 1;
+
+export const ATTACKS = ['punch', 'overhead', 'slam'] as const satisfies readonly AttackKind[];
+export const SOURCES = ['fist', 'slam', 'run', 'ball', 'chain'] as const satisfies readonly HitSource[];
+
+/** x, y, z, heading, velocity x, y, z, and whether he stands on the ground (1 or 0). */
+export type Body = [number, number, number, number, number, number, number, number];
+/** kind, side, serial, time, and when it landed (-1 until then). */
+export type Blow = [number, number, number, number, number];
+/** Which ball, how many times it has changed hands, whose it is (his `since`), position and velocity. */
+export type BallState = [number, number, number, number, number, number, number, number, number];
+/** Which object, how often it has been rebuilt, how many stages are gone, and at which of its places it stands. */
+export type ObjectState = [number, number, number, number];
+
+export type Happening =
+  | ['hit', object: number, round: number, stage: number, x: number, z: number, dirX: number, dirZ: number, source: number]
+  | ['rebuild', object: number, round: number, spot: number]
+  | ['swing', kind: number] | ['slam'] | ['jump'] | ['land', speed: number]
+  | ['bounce', x: number, z: number, strength: number]
+  | ['ball', ball: number, strength: number];
+
+export type Message =
+  /** How things are with me, `c` milliseconds on my clock, and what has happened since last time. */
+  | { t: 's'; c: number; p: Body; a?: Blow; b?: BallState[]; e?: Happening[] }
+  /** The whole town, for the one who just came. The second time, a moment later, only what he has missed counts. */
+  | { t: 'w'; to: string; again: number; o: ObjectState[]; b: BallState[] };
+
+/** Three decimals are a millimetre at this scale. */
+export const short = (v: number) => Math.round(v * 1000) / 1000;
+
+const sound = (v: unknown): boolean => (typeof v === 'number' ? Number.isFinite(v) : typeof v === 'string' || (Array.isArray(v) && v.every(sound)));
+const lists = (v: unknown, length: number) => v === undefined || (Array.isArray(v) && v.every((x) => Array.isArray(x) && x.length === length));
+
+/** Null for anything that is not a complete message. */
+export function read(text: string): Message | null {
+  let m: Message;
+  try { m = JSON.parse(text); } catch { return null; }
+  if (!m || typeof m !== 'object' || !Object.values(m).every(sound)) return null;
+  if (m.t === 'w') return Array.isArray(m.o) && lists(m.o, 4) && Array.isArray(m.b) && lists(m.b, 9) ? m : null;
+  if (m.t !== 's' || typeof m.c !== 'number' || !lists([m.p], 8) || !lists(m.b, 9)) return null;
+  return (m.a === undefined || m.a.length === 5) && (m.e === undefined || (Array.isArray(m.e) && m.e.every(Array.isArray))) ? m : null;
+}
+
+/**
+ * iPads can only share a town if it is the same town. After an update one of them may still show the old
+ * one, so each says which it has.
+ */
+export function describeWorld(placements: readonly Placement[], toys: Toys): string {
+  let hash = 2166136261;
+  const add = (v: string | number) => { for (const ch of `${v};`) hash = Math.imul(hash ^ ch.charCodeAt(0), 16777619); };
+  for (const { def, spots } of placements) { add(def.kind); add(def.stages.length); for (const s of spots) { add(s.x); add(s.z); add(s.yaw); } }
+  for (const { x, z } of [...toys.balls, ...toys.trampolines]) { add(x); add(z); }
+  return `${VERSION}-${(hash >>> 0).toString(16)}`;
+}

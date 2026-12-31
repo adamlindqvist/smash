@@ -32,6 +32,8 @@ export interface Hit {
   source: HitSource;
   /** 0 for Buster's own blows; pieces set loose by those are 1, and so on. */
   generation?: number;
+  /** Dealt by the friend on the other iPad. */
+  remote?: boolean;
 }
 
 const box = new THREE.Vector3();
@@ -49,6 +51,9 @@ export interface DestructionContext {
   bricks: LooseBricks;
   events: Emitter;
   materials: Materials;
+  /** For keeping two iPads alike: called when something here is hit or begins to be rebuilt, but not when it follows the other iPad. */
+  onHit?: (object: Destructible, hit: Hit) => void;
+  onRebuild?: (object: Destructible) => void;
 }
 
 /** One smashable object: whole -> damaged -> gone -> rebuilt, over and over, without creating anything new. */
@@ -57,13 +62,18 @@ export class Destructible {
   spot: Spot;
   state: State = 'whole';
   timesDestroyed = 0;
+  /**
+   * How often it has been rebuilt, and how many stages have come off since. Both only ever grow, the first before
+   * the second, so two iPads that have seen different things can always tell which of them is further along.
+   */
+  round = 0;
+  stage = 0;
   readonly root = new THREE.Group();
   /** Farthest any point of its footprint is from its centre. */
   readonly radius: number;
 
   /** Of everything that is drawn, crown and all. */
   private readonly outline: { height: number; radius: number };
-  private stage = 0;
   private timer = 0;
   private sinceHit = Infinity;
   private readonly whole = new THREE.Group();
@@ -142,7 +152,7 @@ export class Destructible {
 
   /** Takes a blow. Returns false if there was nothing left to hit. */
   hit(hit: Hit): boolean {
-    if (!this.canBeHit || ((hit.source === 'chain' || hit.source === 'ball') && this.sinceHit < CHAIN_PAUSE)) return false;
+    if (!this.canBeHit || (!hit.remote && (hit.source === 'chain' || hit.source === 'ball') && this.sinceHit < CHAIN_PAUSE)) return false;
     const { stages } = this.def, y = groundHeight(this.spot.x, this.spot.z) + this.def.hitHeight;
     this.showParts();
     this.sinceHit = 0;
@@ -159,22 +169,65 @@ export class Destructible {
       this.collider.setEnabled(false);
     } else this.state = 'damaged';
     this.context.events.emit('impact', {
-      point: { x: hit.x, y, z: hit.z }, dirX: hit.dirX, dirZ: hit.dirZ, final: last, source: hit.source, kind: this.def.kind, bits: this.def.bits, radius: this.radius,
+      point: { x: hit.x, y, z: hit.z }, dirX: hit.dirX, dirZ: hit.dirZ, final: last, source: hit.source, remote: hit.remote, kind: this.def.kind, bits: this.def.bits, radius: this.radius,
     });
+    if (!hit.remote) this.context.onHit?.(this, hit);
     if (last && this.def.fountain) this.context.events.emit('fountain', { x: this.spot.x, y: groundHeight(this.spot.x, this.spot.z) + 0.15, z: this.spot.z, seconds: this.def.fountain });
     return true;
   }
 
-  /** One fixed step. The player's position keeps it from coming back on top of him; `wait` holds it back while others are being rebuilt. */
-  step(player: { x: number; z: number }, wait = false): void {
+  /** Where it stands, as a number that means the same on both iPads. */
+  get spotIndex(): number { return this.spots.indexOf(this.spot); }
+
+  /** A blow that already fell on the other iPad and left it with `stage` stages gone. Does nothing if it is that far gone here too. */
+  followHit(round: number, stage: number, hit: Pick<Hit, 'x' | 'z' | 'dirX' | 'dirZ' | 'source'>): void {
+    if (round < this.round || (round === this.round && stage <= this.stage)) return;
+    if (!this.canBeHit || round > this.round) this.restore(this.spot); // it was finished over there a moment sooner
+    this.round = round;
+    this.hit({ ...hit, power: stage - this.stage, remote: true, generation: Infinity }); // its pieces do no damage here
+  }
+
+  /** The other iPad has begun to rebuild it. */
+  followRebuild(round: number, spotIndex: number): void {
+    if (round <= this.round) return;
+    this.startRebuild(this.spots[spotIndex] ?? this.spot, round);
+  }
+
+  /** Takes over a state without any fuss: no noise and no flying pieces. */
+  adopt(round: number, stage: number, spotIndex: number): void {
+    const spot = this.spots[spotIndex] ?? this.spots[0]!, { stages } = this.def;
+    if (round === this.round && stage === this.stage && spot === this.spot) return;
+    this.restore(spot);
+    this.round = round;
+    if (stage <= 0) return;
+    this.showParts();
+    this.sinceHit = 0;
+    while (this.stage < Math.min(stage, stages.length)) {
+      const step = stages[this.stage++]!;
+      for (const [name, geometry] of Object.entries(step.replace ?? {})) this.part(name).mesh.geometry = geometry;
+      this.root.updateMatrixWorld(true);
+      for (const part of this.choose(step, spot.x, this.def.hitHeight, spot.z)) { part.attached = false; part.mesh.removeFromParent(); }
+    }
+    this.state = this.stage === stages.length ? 'gone' : 'damaged';
+    if (this.state === 'damaged') return;
+    this.timer = this.def.rebuildDelay;
+    this.collider.setEnabled(false);
+  }
+
+  /**
+   * One fixed step. The players' positions keep it from coming back on top of them; `wait` holds it back while others
+   * are being rebuilt. With `leads` false the other iPad decides when that happens.
+   */
+  step(player: { x: number; z: number }, wait = false, friends: readonly { x: number; z: number }[] = [], leads = true): void {
     this.sinceHit += STEP;
-    if (this.state === 'damaged' && this.sinceHit > MEND_AFTER && this.nearestPoint(player.x, player.z).distance > MEND_DISTANCE) this.startRebuild(this.spot);
+    const far = (p: { x: number; z: number }) => this.nearestPoint(p.x, p.z).distance > MEND_DISTANCE;
+    if (leads && this.state === 'damaged' && this.sinceHit > MEND_AFTER && far(player) && friends.every(far)) this.startRebuild(this.spot);
     if (this.state !== 'gone' && this.state !== 'rebuilding') return;
     this.timer -= STEP;
     if (this.timer > 0) return;
     if (this.state === 'gone') {
-      if (wait) return;
-      const spot = this.freeSpot(player);
+      if (wait || !leads) return;
+      const spot = this.freeSpot([player, ...friends]);
       if (spot) this.startRebuild(spot);
     } else {
       this.restore(this.spot);
@@ -220,6 +273,7 @@ export class Destructible {
 
   reset(): void {
     this.restore(this.spots[0]!);
+    this.round = 0;
     this.wobble.tiltX = this.wobble.tiltZ = this.wobble.bounce = 0;
   }
 
@@ -297,17 +351,20 @@ export class Destructible {
     w.bounce = 0.7 / Math.max(1, this.radius * 0.8);
   }
 
-  private freeSpot(player: { x: number; z: number }): Spot | null {
+  private freeSpot(players: readonly { x: number; z: number }[]): Spot | null {
     const start = this.spots.indexOf(this.spot);
     for (let i = 0; i < this.spots.length; i++) {
       const spot = this.spots[(start + i) % this.spots.length]!;
-      if (this.nearestPoint(player.x, player.z, spot).distance > PLAYER_ROOM) return spot;
+      if (players.every((p) => this.nearestPoint(p.x, p.z, spot).distance > PLAYER_ROOM)) return spot;
     }
     return null;
   }
 
-  private startRebuild(spot: Spot): void {
+  /** `round` is given when the other iPad decided it. */
+  private startRebuild(spot: Spot, round?: number): void {
     this.state = 'rebuilding';
+    this.round = round ?? this.round + 1;
+    this.stage = 0;
     this.timer = this.def.rebuildTime;
     this.collectParts();
     this.straighten();
@@ -316,6 +373,7 @@ export class Destructible {
     this.whole.visible = true;
     this.showParts();
     this.renderRebuild();
+    if (round === undefined) this.context.onRebuild?.(this);
     this.context.events.emit('rebuild', { x: spot.x, y: 0, z: spot.z, size: this.radius });
   }
 

@@ -76,7 +76,7 @@ export class Smash {
     const kind: AttackKind = inAir ? 'slam' : this.combo % 3 === 0 ? 'overhead' : 'punch';
     if (kind === 'punch') this.side = -this.side;
     this.attack = { kind, side: this.side, serial: ++this.serial, time: 0, hitAt: null };
-    this.events.emit('swing', { kind });
+    this.events.emit('swing', { kind, x, y, z });
     if (kind === 'slam') return;
 
     const timing = s[kind];

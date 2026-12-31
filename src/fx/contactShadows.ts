@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Destructible } from '../destruction/destructible';
 import type { Ball } from '../toys/ball';
+import { PLACES } from '../net/roster';
 import { groundHeight, isBeach, LAWN_HEIGHT, WATER_LEVEL } from '../world/layout';
 
 /** Darkness that fades out over the outer part of a rounded square. */
@@ -33,18 +34,19 @@ export class ContactShadows {
 
   constructor(scene: THREE.Scene, private readonly objects: readonly Destructible[], private readonly balls: readonly Ball[] = [], private readonly mats: readonly { x: number; z: number }[] = []) {
     const material = new THREE.MeshBasicMaterial({ map: softSquare(), color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, objects.length + balls.length + mats.length + 1);
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, objects.length + balls.length + mats.length + PLACES);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1; // before rings and trails
     scene.add(this.mesh);
   }
 
-  update(player: { x: number; y: number; z: number }): void {
+  update(player: { x: number; y: number; z: number }, friends: readonly { x: number; y: number; z: number }[] = []): void {
     this.objects.forEach(({ spot, def, grounded }, i) => this.put(i, spot.x, spot.z, spot.yaw, def.size.x / 2, def.size.z / 2, grounded));
     // Buster's own fades as he leaves the ground.
-    const height = player.y - groundHeight(player.x, player.z);
-    this.put(this.objects.length, player.x, player.z, 0, 0.62, 0.5, Math.max(0, 1 - height / 1.3));
+    const under = (i: number, { x, y, z }: { x: number; y: number; z: number }, there: number) => this.put(i, x, z, 0, 0.62, 0.5, there * Math.max(0, 1 - (y - groundHeight(x, z)) / 1.3));
+    under(this.objects.length, player, 1);
+    for (let i = 0; i < PLACES - 1; i++) under(this.objects.length + 1 + this.balls.length + this.mats.length + i, friends[i] ?? player, friends[i] ? 1 : 0);
     this.balls.forEach(({ position, presence }, i) => this.put(this.objects.length + 1 + i, position.x, position.z, 0, 0.45, 0.45, presence));
     // Trampolines are so low that this is all the shadow they need.
     this.mats.forEach(({ x, z }, i) => this.put(this.objects.length + 1 + this.balls.length + i, x, z, 0, 1.15, 1.15, 1));

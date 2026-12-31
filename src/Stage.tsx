@@ -3,12 +3,15 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { palette } from './config/palette';
 import { qualityLevels } from './config/quality';
+import { looks } from './character/looks';
+import { useSession } from './config/session';
 import { useSettings } from './config/settings';
 import { Bot } from './debug/bot';
 import { createHud } from './debug/hud';
-import { installTestHooks, publishFrame } from './debug/testHooks';
+import { installCoopView, installTestHooks, publishFrame } from './debug/testHooks';
 import { createGame } from './game';
-import type { InputState } from './input/inputState';
+import { clearInput, type InputState } from './input/inputState';
+import { connectSession, link } from './net/multiplayer';
 import { createEnvironment, createLighting, createSky } from './render/lighting';
 import { AdaptiveQuality } from './render/adaptiveQuality';
 import { applyMaterialQuality, createMaterials } from './render/materials';
@@ -28,7 +31,7 @@ function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: 
   scene.fog = new THREE.Fog(palette.skyHorizon, 26, 60);
   const plan = planWorld(), scenery = createScenery(materials, plan.scenery);
   scene.add(scenery.group);
-  const view = createGame(scene, materials, input, plan.objects, plan.toys);
+  const view = createGame(scene, materials, input, plan.objects, plan.toys, link), endSession = connectSession(view.world);
 
   renderer.info.autoReset = false; // counted per frame here, shadow pass included
   const applyQuality = () => {
@@ -39,14 +42,19 @@ function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: 
   };
   applyQuality();
   const unsubscribe = useSettings.subscribe(applyQuality);
+  const forgetSession = useSession.subscribe(({ look, screen }, before) => {
+    view.setLook(looks[look]);
+    if (screen !== 'playing' && before.screen === 'playing') view.reset(); // the next round begins in a whole town
+  });
   const bot = new Bot(input), settings = useSettings.getState;
   const adaptive = params.has('quality') || params.has('test') ? null : new AdaptiveQuality(() => settings().quality, (q) => settings().setQuality(q));
-  return { lighting, view, scenery, bot, adaptive, botPlays: params.has('bot'), aspect: 0, frame: 0, dispose() { unsubscribe(); view.dispose(); } };
+  return { lighting, view, scenery, bot, adaptive, botPlays: params.has('bot'), aspect: 0, frame: 0, dispose() { unsubscribe(); forgetSession(); endSession(); view.dispose(); } };
 }
 
 export function Stage({ input }: { input: InputState }) {
   const { gl, scene, camera, setDpr } = useThree();
   const stage = useMemo(() => createStage(gl, scene, setDpr, input), [gl, scene, setDpr, input]);
+  useEffect(() => { installCoopView(stage.view); }, [stage]);
   useEffect(() => { if (params.has('test')) installTestHooks(stage.view, camera, stage.bot); }, [stage, camera]);
   const hud = useMemo(() => (params.has('debug') ? createHud(gl, (playing) => { stage.botPlays = playing; if (!playing) stage.bot.stop(); }) : null), [gl, stage]);
   useEffect(() => () => { stage.dispose(); hud?.dispose(); }, [stage, hud]);
@@ -59,6 +67,7 @@ export function Stage({ input }: { input: InputState }) {
     // Two frames with everything visible, then the real start; the loading picture hides it.
     if (stage.frame === 2) { stage.view.warm(false); stage.scenery.warm(false); }
     if (stage.frame > 60 && !hud?.testing) stage.adaptive?.frame(delta * 1000);
+    if (useSession.getState().screen !== 'playing') clearInput(input); // nobody steers him from the menu
     if (stage.botPlays && stage.frame > 5 && !window.__paused) stage.bot.update(delta, stage.view.focus);
     stage.view.update(stage.frame < 3 || window.__paused ? 0 : Math.min(delta, MAX_FRAME), camera);
     if (stage.frame < 2) { stage.view.warm(true); stage.scenery.warm(true); }

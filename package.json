@@ -10,7 +10,8 @@
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "test:browser": "playwright test",
-    "sounds": "node tools/generate-sounds.mjs"
+    "sounds": "node tools/generate-sounds.mjs",
+    "portraits": "node tools/generate-portraits.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

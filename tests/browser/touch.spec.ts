@@ -1,17 +1,17 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { touchLayout } from '../../src/input/touchLayout';
+import { playLocal } from './start';
 
 test.use({ hasTouch: true });
 
 const layout = touchLayout(1180, 820, { top: 0, right: 0, bottom: 0, left: 0 });
-const ready = (page: Page) => page.waitForFunction(() => document.body.classList.contains('ready'));
 const state = (page: Page) => page.evaluate(() => structuredClone({ focus: window.__smash!.focus, input: window.__smash!.input! }));
 
 /** Real multi-touch through the browser: the full list of fingers currently on the glass. */
 const fingers = (cdp: CDPSession) => (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', ...points: [id: number, x: number, y: number][]) =>
   cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([id, x, y]) => ({ id, x, y })) });
 
-test.beforeEach(async ({ page }) => { await page.goto('/'); await ready(page); });
+test.beforeEach(async ({ page }) => { await playLocal(page); });
 
 test('runs, jumps and smashes with three fingers at once', async ({ page }) => {
   const touch = fingers(await page.context().newCDPSession(page));

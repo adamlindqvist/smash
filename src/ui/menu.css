@@ -1,0 +1,67 @@
+.menu {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  place-content: center;
+  /* The town shows through: this is where he is about to go. */
+  background: radial-gradient(circle at 50% 45%, rgb(56 165 245 / 62%), rgb(24 110 196 / 88%));
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  animation: menu-in 180ms ease-out;
+}
+@keyframes menu-in { from { opacity: 0; } }
+
+.menu button, .home { padding: 0; color: inherit; font: inherit; touch-action: none; cursor: pointer; -webkit-user-drag: none; }
+.menu button:focus-visible, .home:focus-visible { outline: 5px solid #ffcf14; outline-offset: 4px; }
+.portrait { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+
+.card {
+  position: relative;
+  border: 8px solid #fff;
+  border-radius: 14%;
+  box-shadow: 0 10px 26px rgb(20 28 50 / 40%);
+  scale: 1;
+  transition: scale 160ms cubic-bezier(0.34, 1.7, 0.6, 1);
+}
+/* As on the game's own buttons: down is instant, up springs back. */
+.card:active, .round:active { scale: 0.94; transition-duration: 40ms; }
+
+.start { grid-auto-flow: column; gap: min(5vw, 56px); }
+.start .card { width: min(40vw, 72vh, 460px); aspect-ratio: 1; }
+.local { background: radial-gradient(circle at 42% 22%, #ffe173, #ffcf14 50%, #f2b400); }
+.together { background: radial-gradient(circle at 42% 22%, #ffb56b, #ff8a14 50%, #ec7200); }
+.local .portrait { scale: 1.08; }
+.together .portrait { position: absolute; width: 80%; height: auto; }
+.together .portrait:first-child { left: -5%; top: -1%; }
+.together .portrait:last-child { right: -5%; bottom: -3%; }
+
+.looks { grid-template-columns: repeat(3, auto); gap: min(3vw, 3.6vh, 32px); }
+.look { width: min(26vw, 38vh, 300px); aspect-ratio: 1; border-radius: 50%; background: #e9f6ff; }
+/* The colour itself, larger than the figure, for those who choose by colour. */
+.disc { position: absolute; inset: 0; border-radius: 50%; background: var(--skin); opacity: 0.38; }
+.look .portrait { position: relative; }
+/* The one from last time. */
+.look[aria-current] { border-color: #ffcf14; box-shadow: 0 0 0 6px #ffcf14, 0 10px 26px rgb(20 28 50 / 40%); }
+
+/* Somebody already has it. */
+.look:disabled { opacity: 0.35; scale: 0.86; }
+
+.round {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 16px);
+  width: 68px;
+  height: 68px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(24 60 110 / 45%);
+  scale: 1;
+  transition: scale 160ms cubic-bezier(0.34, 1.7, 0.6, 1);
+}
+.round svg { display: block; width: 100%; height: 100%; }
+.back { left: calc(env(safe-area-inset-left) + 16px); }
+
+/* Above the layer that takes the touches for joystick and buttons. */
+.home { z-index: 6; right: calc(env(safe-area-inset-right) + 16px); background: rgb(24 60 110 / 62%); opacity: 0.8; }
+.home.held { opacity: 1; }
+.ring { fill: none; stroke: #ffcf14; stroke-width: 8; stroke-dasharray: 1; stroke-dashoffset: 1; transform: rotate(-90deg); transform-origin: 50px 50px; }
+.held .ring { stroke-dashoffset: 0; transition: stroke-dashoffset var(--hold) linear; }
