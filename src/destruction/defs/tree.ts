@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { palette as c } from '../../config/palette';
-import { cylinder, extrude, layFlat, roundedBox, type Sculpt } from '../../render/geometry';
+import { block, cylinder, extrude, knob, layFlat, type Sculpt } from '../../render/geometry';
 import { assemble, type PartSpec } from '../assemble';
 import type { DestructibleDef } from '../types';
 
@@ -21,7 +21,7 @@ function leaves(s: Sculpt, layer: number, half: number, color: number): void {
     s.put(halfDisc(r, thickness), color);
     for (let i = 0; i < count; i++) {
       const a = ((i + 0.5) / count) * Math.PI;
-      s.put(cylinder(0.11, 0.1, 0.03, 10), color, { at: [Math.cos(a) * ring, thickness / 2 + 0.04, -Math.sin(a) * ring] });
+      s.put(knob(0.11, 0.1, 0.03, 10), color, { at: [Math.cos(a) * ring, thickness / 2 + 0.04, -Math.sin(a) * ring] });
     }
   });
 }
@@ -30,14 +30,14 @@ function parts({ light, dark }: Foliage): PartSpec[] {
   const trunk = (i: number): PartSpec => ({
     name: `trunk${i}`, at: [0, 0.2 + i * 0.4, 0],
     build: (s) => {
-      s.put(roundedBox(0.5, 0.39, 0.5, 0.035), i % 2 ? c.trunkDark : c.trunk, { at: [0, 0.2 + i * 0.4, 0] });
+      s.put(block(0.5, 0.39, 0.5, 0.035), i % 2 ? c.trunkDark : c.trunk, { at: [0, 0.2 + i * 0.4, 0] });
     },
   });
   return [
     trunk(0), trunk(1), trunk(2),
     {
       name: 'under', at: [0, 1.22, 0],
-      build: (s) => { for (const [x, z] of [[0.45, 0.28], [-0.42, 0.36], [0.28, -0.45], [-0.36, -0.36]] as const) s.put(roundedBox(0.46, 0.25, 0.4, 0.05), dark, { at: [x, 1.24, z] }); },
+      build: (s) => { for (const [x, z] of [[0.45, 0.28], [-0.42, 0.36], [0.28, -0.45], [-0.36, -0.36]] as const) s.put(block(0.46, 0.25, 0.4, 0.05), dark, { at: [x, 1.24, z] }); },
     },
     ...LAYERS.flatMap(([r, y, , turn], layer) => [0, 1].map((half): PartSpec => {
       const a = turn + half * Math.PI + Math.PI / 2; // the flat side runs through the trunk
@@ -45,7 +45,7 @@ function parts({ light, dark }: Foliage): PartSpec[] {
     })),
     {
       name: 'top', at: [0, 2.8, 0],
-      build: (s) => { s.put(cylinder(0.33, 0.4, 0.05, 20), light, { at: [0, 2.8, 0] }).put(cylinder(0.11, 0.1, 0.03, 10), light, { at: [0, 3.04, 0] }); },
+      build: (s) => { s.put(cylinder(0.33, 0.4, 0.05, 20), light, { at: [0, 2.8, 0] }).put(knob(0.11, 0.1, 0.03, 10), light, { at: [0, 3.04, 0] }); },
     },
   ];
 }

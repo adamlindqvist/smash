@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { palette as c } from '../../config/palette';
-import { cylinder, extrude, lathe, layFlat, roundedBox, sphere, type Sculpt } from '../../render/geometry';
+import { cylinder, extrude, knob, lathe, layFlat, roundedBox, type Sculpt, sphere } from '../../render/geometry';
 import { assemble, measured, type PartSpec } from '../assemble';
 import type { DestructibleDef } from '../types';
 
@@ -22,7 +22,7 @@ export function createLighthouseDef(): DestructibleDef {
   const tiers = 4, h = 0.68, base = 0.34, radius = (i: number) => 0.98 - i * 0.12;
   const parts: PartSpec[] = [measured('foot', (s) => {
     s.put(cylinder(1.22, base, 0.07, 20), c.rock, { at: [0, base / 2, 0] });
-    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.35; s.put(cylinder(0.11, 0.09, 0.03, 8), c.rock, { at: [Math.cos(a) * 1.1, base + 0.03, Math.sin(a) * 1.1] }); }
+    for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.35; s.put(knob(0.11, 0.09, 0.03, 8), c.rock, { at: [Math.cos(a) * 1.1, base + 0.03, Math.sin(a) * 1.1] }); }
   })];
   // Every stripe is two halves, turned crosswise like bricks in a wall.
   for (let i = 0; i < tiers; i++) for (const half of [0, 1]) parts.push(measured(`ring${i}${half}`, (s) => {
@@ -86,7 +86,7 @@ export function createKioskDef(): DestructibleDef {
   }));
   parts.push(measured('roof', (s) => {
     s.put(roundedBox(wide + 0.12, 0.2, 1.5, 0.05), c.white, { at: [0, 2.3, -0.12] });
-    for (const x of [-1, 1]) for (const z of [-0.62, 0.4]) s.put(cylinder(0.12, 0.1, 0.03, 9), c.white, { at: [x, 2.43, z] });
+    for (const x of [-1, 1]) for (const z of [-0.62, 0.4]) s.put(knob(0.12, 0.1, 0.03, 9), c.white, { at: [x, 2.43, z] });
   }));
   // The giant ice cream.
   const y = 2.4;
@@ -125,7 +125,7 @@ export function createPalmDef(): DestructibleDef {
       s.put(roundedBox(0.86, 0.1, 0.46, 0.04), color, { at: [0.44, 0.1, 0], rotate: [0, 0, 0.12] });
       s.put(roundedBox(0.66, 0.09, 0.4, 0.04), color, { at: [1.08, 0.02, 0], rotate: [0, 0, -0.42] });
       s.put(roundedBox(0.46, 0.08, 0.26, 0.04), color, { at: [1.5, -0.27, 0], rotate: [0, 0, -0.85] });
-      for (const x of [0.28, 0.62]) s.put(cylinder(0.1, 0.09, 0.03, 8), color, { at: [x, 0.17 + x * 0.1, 0] });
+      for (const x of [0.28, 0.62]) s.put(knob(0.1, 0.09, 0.03, 8), color, { at: [x, 0.17 + x * 0.1, 0] });
     });
   }));
   for (let i = 0; i < 3; i++) parts.push(measured(`coconut${i}`, (s) => { const a = i * 2.1 + 1.2; s.put(sphere(0.2, 10), c.trunkDark, { at: [top[0] + Math.cos(a) * 0.3, top[1] - 0.12, Math.sin(a) * 0.3] }); }));

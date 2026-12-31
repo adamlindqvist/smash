@@ -8,7 +8,7 @@ import { Spring } from '../core/spring';
 import type { InputState } from '../input/inputState';
 import { collision, RAPIER } from '../physics/world';
 import type { Attack } from '../player/smash';
-import { castSimpleShadow, cylinder, roundedBox, Sculpt } from '../render/geometry';
+import { castSimpleShadow, cylinder, knob, roundedBox, Sculpt } from '../render/geometry';
 import type { Materials } from '../render/materials';
 import { groundHeight } from '../world/layout';
 
@@ -28,7 +28,7 @@ function frame(): THREE.BufferGeometry {
   const s = new Sculpt(), blocks = 12, r = t.radius + 0.16, colors = [c.carRed, c.yellow, c.blue];
   for (let i = 0; i < blocks; i++) {
     const a = (i / blocks) * Math.PI * 2, at = [Math.cos(a) * r, 0.15, Math.sin(a) * r] as const, color = colors[i % 3]!;
-    s.put(roundedBox(0.4, 0.3, 0.66, 0.06), color, { at, rotate: [0, -a, 0] }).put(cylinder(0.11, 0.09, 0.03, 9), color, { at: [at[0], 0.34, at[2]] });
+    s.put(roundedBox(0.4, 0.3, 0.66, 0.06), color, { at, rotate: [0, -a, 0] }).put(knob(0.11, 0.09, 0.03, 9), color, { at: [at[0], 0.34, at[2]] });
   }
   return s.build();
 }

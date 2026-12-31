@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { palette as c } from '../../config/palette';
-import { cylinder, extrude, roundedBox, Sculpt, sphere } from '../../render/geometry';
+import { cylinder, extrude, knob, roundedBox, Sculpt, sphere } from '../../render/geometry';
 import { assemble, type PartSpec } from '../assemble';
 import type { DestructibleDef } from '../types';
 
@@ -67,7 +67,7 @@ function roofPanel(s: Sculpt, color: number, side: number, column: number): void
   const run = D / 2 + OVERHANG, length = run / Math.cos(PITCH), width = (W + 0.56) / 3, x = (column - 1) * width;
   s.group({ at: [x, BASE + H + (run * Math.tan(PITCH)) / 2 - 0.12, (side * run) / 2], rotate: [side * PITCH, 0, 0] }, () => {
     s.put(roundedBox(width - 0.012, 0.2, length + 0.08, 0.04), color);
-    const stud = cylinder(0.13, 0.1, 0.03, 7), rows = 5, columns = 4;
+    const stud = knob(0.13, 0.1, 0.03, 7), rows = 5, columns = 4;
     for (let i = 0; i < columns; i++) for (let j = 0; j < rows; j++) {
       const down = -length / 2 + 0.24 + j * ((length - 0.42) / (rows - 1));
       if (side > 0 && column === 1 && j > 1) continue; // the gable over the door sits here

@@ -52,6 +52,33 @@ export function roundedBox(w: number, h: number, d: number, radius = 0.05, segme
   return withShadow(weld(new RoundedBoxGeometry(w, h, d, facets(segments, 1), r)), stand);
 }
 
+/**
+ * A box with its edges cut off, for less than half the triangles of `roundedBox`. The normals still bend around the edges, so
+ * from a few steps away they look just as round. For blocks in great numbers that nobody sees up close.
+ */
+export function block(w: number, h: number, d: number, radius = 0.05): THREE.BufferGeometry {
+  const half = [w / 2, h / 2, d / 2] as const, cut = Math.min(radius * 0.8, ...half.map((v) => v - 1e-3)); // through the middle of the rounding
+  // Three points at every corner, one for each side that meets there.
+  const position: number[] = [], index: number[] = [], id = (corner: number, axis: number) => corner * 3 + axis;
+  for (let corner = 0; corner < 8; corner++) for (let axis = 0; axis < 3; axis++) for (let i = 0; i < 3; i++) position.push((corner & (1 << i) ? 1 : -1) * (half[i]! - (i === axis ? 0 : cut)));
+  const at = (i: number) => new THREE.Vector3().fromArray(position, i * 3);
+  /** Every side faces away from the middle. */
+  const face = (a: number, b: number, c: number) => { const n = at(b).sub(at(a)).cross(at(c).sub(at(a))); index.push(...(n.dot(at(a)) > 0 ? [a, b, c] : [a, c, b])); };
+  for (let axis = 0; axis < 3; axis++) {
+    const u = 1 << ((axis + 1) % 3), v = 1 << ((axis + 2) % 3);
+    for (const side of [0, 1 << axis]) { const [a, b, c, e] = [side, side | u, side | u | v, side | v].map((k) => id(k, axis)) as [number, number, number, number]; face(a, b, c); face(a, c, e); }
+    // The edges along this axis, between the two sides next to it.
+    const p = (axis + 1) % 3, q = (axis + 2) % 3;
+    for (const edge of [0, u, v, u | v]) { const far = edge | (1 << axis); face(id(edge, p), id(far, p), id(far, q)); face(id(edge, p), id(far, q), id(edge, q)); }
+  }
+  for (let corner = 0; corner < 8; corner++) face(id(corner, 0), id(corner, 1), id(corner, 2));
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return withShadow(g, Math.max(w, h, d) < TINY ? null : new THREE.BoxGeometry(w * 0.98, h * 0.98, d * 0.98));
+}
+
 /** The cheapest possible block: slanting sides that catch the light instead of bevels, and no underside or shadow. For small things in great numbers. */
 export function nub(w: number, h: number, d: number): THREE.BufferGeometry {
   const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), p = g.attributes.position!;
@@ -87,8 +114,28 @@ export function cylinder(r: number, h: number, bevel = 0.03, segments = 16, bott
     [0, -h / 2], [bottomRadius - bevel, -h / 2], [bottomRadius, -h / 2 + bevel],
     [r, h / 2 - bevel], [r - bevel, h / 2], [0, h / 2],
   ], segments);
+  return withShadow(g, roundShadow(r, h, segments, bottomRadius));
+}
+
+function roundShadow(r: number, h: number, segments: number, bottomRadius = r): THREE.BufferGeometry | null {
   const stud = h < TINY && r < TINY, sides = Math.min(segments, r > 0.4 ? 14 : 8);
-  return withShadow(g, stud ? null : new THREE.CylinderGeometry(r * 0.98, bottomRadius * 0.98, h * 0.98, sides));
+  return stud ? null : new THREE.CylinderGeometry(r * 0.98, bottomRadius * 0.98, h * 0.98, sides);
+}
+
+/**
+ * A stud on top of something: looks like `cylinder`, but goes straight down into what it sits on instead of having an underside.
+ * The light still falls on it as if its foot were rounded.
+ */
+export function knob(r: number, h: number, bevel = 0.03, segments = 10): THREE.BufferGeometry {
+  const g = lathe([[0, -h / 2], [r - bevel, -h / 2], [r, bevel - h / 2], [r, h / 2 - bevel], [r - bevel, h / 2], [0, h / 2]], segments);
+  const p = g.attributes.position!, ids = g.index!, foot = bevel - h / 2 + 1e-4, kept: number[] = [];
+  for (let i = 0; i < ids.count; i += 3) {
+    const corners = [ids.getX(i), ids.getX(i + 1), ids.getX(i + 2)];
+    if (corners.some((k) => p.getY(k) > foot)) kept.push(...corners);
+  }
+  for (const k of new Set(kept)) if (p.getY(k) < foot) p.setY(k, -h / 2);
+  g.setIndex(kept);
+  return withShadow(g, roundShadow(r, h, segments));
 }
 
 export const lathe = (profile: readonly (readonly [number, number])[], segments = 20) =>

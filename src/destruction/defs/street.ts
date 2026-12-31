@@ -1,5 +1,5 @@
 import { palette as c } from '../../config/palette';
-import { cylinder, extrude, roundedBox, sphere, type Sculpt } from '../../render/geometry';
+import { cylinder, extrude, knob, roundedBox, type Sculpt, sphere } from '../../render/geometry';
 import * as THREE from 'three';
 import { assemble, type PartSpec } from '../assemble';
 import type { DestructibleDef } from '../types';
@@ -111,7 +111,7 @@ export function createStackDef(variant: number): DestructibleDef {
       build: (s) => {
         const color = colors[(i + variant * 2) % colors.length]!;
         s.put(roundedBox(nx * u - 0.015, h - 0.01, nz * u - 0.015, 0.035), color, { at: [x, (layer + 0.5) * h, z] });
-        for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) s.put(cylinder(0.125, 0.1, 0.03, 9), color, { at: [x + (a - (nx - 1) / 2) * u, (layer + 1) * h + 0.035, z + (b - (nz - 1) / 2) * u] });
+        for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) s.put(knob(0.125, 0.1, 0.03, 9), color, { at: [x + (a - (nx - 1) / 2) * u, (layer + 1) * h + 0.035, z + (b - (nz - 1) / 2) * u] });
       },
     }))),
     size: { x: variant === 2 ? 0.86 : 1.7, y: height, z: variant === 1 ? 1.7 : 0.86 },

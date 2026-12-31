@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { lathe } from '../render/geometry';
+import { dropUnseen } from '../render/unseen';
 
 export const STUD_SPACING = 0.34;
 /** Chunks farther from the camera than this use the simple stud; the difference cannot be seen there. */
@@ -11,7 +12,7 @@ function studGeometry(detailed: boolean): THREE.BufferGeometry {
   const p = g.attributes.position!, color = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) color.fill(p.getY(i) < 0.01 ? 0.5 : 1, i * 3, i * 3 + 3);
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
-  return g;
+  return dropUnseen(g);
 }
 
 export interface Stud { x: number; y: number; z: number; color: number }

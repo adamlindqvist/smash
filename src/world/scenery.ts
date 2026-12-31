@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { palette as c } from '../config/palette';
-import { castSimpleShadow, cylinder, lathe, nub, roundedBox, Sculpt, slab, sphere } from '../render/geometry';
+import { block, castSimpleShadow, cylinder, lathe, nub, roundedBox, Sculpt, slab } from '../render/geometry';
 import type { Materials } from '../render/materials';
+import { dropUnseen } from '../render/unseen';
 import { alongLoop, beachHeight, beachOpening, boardwalk, BOARDWALK_HALF_WIDTH, boardwalkDistance, BUOY_LINE, FOREST_LINE, groundHeight, HALF_SIZE, HEDGE_LINE, KERB_WIDTH, LAWN_HEIGHT, loop, opening, roadDistance, seaDistance, TRAIL_HALF_WIDTH, trailDistance, trails } from './layout';
 import { createSea } from './sea';
 import { STUD_SPACING, StudField, type Stud } from './studs';
@@ -138,7 +139,7 @@ function trail(flat: Sculpt, corner: Corner): void {
 type Corner = (x: number, z: number) => Sculpt;
 
 function kerbs(corner: Corner): void {
-  const stone = roundedBox(0.71, 0.19, KERB_WIDTH, 0.035);
+  const stone = block(0.71, 0.19, KERB_WIDTH, 0.035);
   for (const side of [-1, 1]) for (const p of alongLoop(side * (loop.halfWidth + KERB_WIDTH / 2), 0.74)) {
     corner(p.x, p.z).put(stone, c.kerb, { at: [p.x, 0.085, p.z], rotate: [0, p.yaw, 0] });
   }
@@ -181,7 +182,7 @@ function hedges(studs: Stud[]): Sculpt[] {
       // The gap has a taller block on either side, like a gate.
       const h = fromGap < 1.04 ? 1.35 : heights[n % heights.length]!, color = shades[n % shades.length]!;
       const base = kind === 'rocky' ? groundHeight(x, z) : LAWN_HEIGHT;
-      s.put(roundedBox(0.7, h, 0.7, 0.07), color, { at: [x, base + h / 2, z] });
+      s.put(block(0.7, h, 0.7, 0.07), color, { at: [x, base + h / 2, z] });
       for (const ox of [-0.17, 0.17]) for (const oz of [-0.17, 0.17]) studs.push({ x: x + ox, y: base + h - 0.004, z: z + oz, color });
     }
     return s;
@@ -191,7 +192,7 @@ function hedges(studs: Stud[]): Sculpt[] {
 /** Brick flowers in groups of three. */
 function flowers(corner: Corner, groups: readonly (readonly [number, number])[]): void {
   const cup = (r: number, h: number, sides: number) => lathe([[r, -h / 2], [r, h / 4], [r * 0.7, h / 2], [0, h / 2]], sides); // seen from above only
-  const petal = cup(0.1, 0.13, 7), heart = cup(0.085, 0.1, 7), stem = new THREE.CylinderGeometry(0.045, 0.045, 0.44, 5, 1, true), leaf = sphere(1, 6);
+  const petal = cup(0.1, 0.13, 7), heart = cup(0.085, 0.1, 7), stem = new THREE.CylinderGeometry(0.045, 0.045, 0.44, 5, 1, true), leaf = lathe([[0, -1], [0.9, 0], [0, 1]], 6);
   const colors = [c.pink, c.white, c.yellow];
   groups.forEach(([gx, gz], g) => {
     const s = corner(gx, gz);
@@ -219,7 +220,7 @@ function woods(materials: Materials): THREE.InstancedMesh[] {
     const s = new Sculpt();
     s.put(cylinder(0.3, 1.4, 0.04, 6), c.trunk, { at: [0, 0.7, 0] });
     for (const [r, y, h, top] of layers) s.put(cylinder(top, h, 0.04, 9, r), color, { at: [0, y, 0] });
-    return s.build();
+    return dropUnseen(s.build(), true);
   };
   const round = tree(c.leafDark, [[1.3, 1.7, 0.7, 1.3], [1.0, 2.4, 0.7, 1.0], [0.65, 3.05, 0.6, 0.65]]);
   const pointed = tree(c.pine, [[1.35, 1.5, 1.0, 0.7], [1.05, 2.4, 0.95, 0.45], [0.7, 3.3, 1.0, 0.06]]);
@@ -252,13 +253,15 @@ export interface Scenery {
 
 /** Everything that cannot be smashed. */
 export function createScenery(materials: Materials, plan: SceneryPlan): Scenery {
-  const group = new THREE.Group(), flat = new Sculpt(), beach = new Sculpt(), corners = Array.from({ length: 8 }, () => new Sculpt()), studs: Stud[] = [];
+  const group = new THREE.Group(), flat = new Sculpt(), beach = new Sculpt(), corners = Array.from({ length: 18 }, () => new Sculpt()), studs: Stud[] = [];
   road(flat);
   lawns(flat);
   forestFloor(flat, studs);
   sand(beach, studs);
   planks(beach);
-  const corner: Corner = (x, z) => x > HEDGE_LINE ? beach : corners[(x > 0 ? 1 : 0) + (z > loop.z ? 0 : z > -HEDGE_LINE ? 2 : z > (FOREST_LINE - HEDGE_LINE) / 2 ? 4 : 6)]!;
+  // Nine for the town and nine for the forest.
+  const third = (v: number, from: number, to: number) => Math.min(2, Math.max(0, Math.floor(((v - from) / (to - from)) * 3)));
+  const corner: Corner = (x, z) => x > HEDGE_LINE ? beach : corners[third(x, -HEDGE_LINE, HEDGE_LINE) + 3 * (z > -HEDGE_LINE ? third(z, -HEDGE_LINE, HEDGE_LINE) : 3 + third(z, FOREST_LINE, -HEDGE_LINE))]!;
   kerbs(corner);
   trail(flat, corner);
   paving(flat, plan.paving);
@@ -269,7 +272,7 @@ export function createScenery(materials: Materials, plan: SceneryPlan): Scenery 
     studs.push({ x, y: LAWN_HEIGHT - 0.005, z, color: c.lawn });
   }
   const add = (s: Sculpt, castShadow: boolean) => {
-    const mesh = new THREE.Mesh(s.build(), materials.ground);
+    const mesh = new THREE.Mesh(dropUnseen(s.build()), materials.ground);
     mesh.receiveShadow = true;
     if (castShadow) castSimpleShadow(mesh);
     group.add(mesh);

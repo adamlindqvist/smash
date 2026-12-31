@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { palette as c } from '../../config/palette';
 import { repaint } from '../assemble';
 import type { DestructibleDef } from '../types';
-import { cylinder, extrude, insideOut, openBottom, roundedBox, Sculpt, sphere, taperedBox } from '../../render/geometry';
+import { cylinder, extrude, insideOut, knob, openBottom, roundedBox, Sculpt, sphere, taperedBox } from '../../render/geometry';
 
 export const CAR_PARTS = [
   'chassis', 'nose', 'hood', 'cabin', 'roof', 'trunk', 'doorL', 'doorR',
@@ -137,7 +137,7 @@ function roof(s: Sculpt): void {
       s.put(roundedBox(bottom - 0.02, 0.05, wall, 0.02), c.carRed, { at: [0, -h / 2, k * (bottom - wall - 0.02) / 2] });
       s.put(roundedBox(wall, 0.05, bottom - 0.02, 0.02), c.carRed, { at: [k * (bottom - wall - 0.02) / 2, -h / 2, 0] });
     }
-    for (const x of [-0.3, 0, 0.3]) for (const z of [-0.26, 0.26]) s.put(cylinder(0.11, 0.1, 0.03, 12), c.carRed, { at: [x, h / 2 + 0.03, z] });
+    for (const x of [-0.3, 0, 0.3]) for (const z of [-0.26, 0.26]) s.put(knob(0.11, 0.1, 0.03, 12), c.carRed, { at: [x, h / 2 + 0.03, z] });
   });
 }
 
@@ -231,6 +231,6 @@ export function createCarDef(paint: number = c.carRed): DestructibleDef {
 export function createBrickGeometry(size: 1 | 2, color: number): THREE.BufferGeometry {
   const s = new Sculpt(), u = 0.32;
   s.put(roundedBox(size * u, 0.28, u, 0.03), color);
-  for (let i = 0; i < size; i++) s.put(cylinder(u * 0.31, 0.09, 0.025, 10), color, { at: [(i - (size - 1) / 2) * u, 0.175, 0] });
+  for (let i = 0; i < size; i++) s.put(knob(u * 0.31, 0.09, 0.025, 10), color, { at: [(i - (size - 1) / 2) * u, 0.175, 0] });
   return s.build();
 }

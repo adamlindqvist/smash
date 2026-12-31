@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { palette as c } from '../../config/palette';
-import { cylinder, extrude, layFlat, nub, roundedBox, sphere } from '../../render/geometry';
+import { cylinder, extrude, knob, layFlat, nub, roundedBox, sphere } from '../../render/geometry';
 import { assemble, measured, type PartSpec } from '../assemble';
 import type { DestructibleDef } from '../types';
 
 const LIE_Z: [number, number, number] = [Math.PI / 2, 0, 0], QUARTER = Math.PI / 2;
-const stud = cylinder(0.11, 0.1, 0.03, 8);
+const stud = knob(0.11, 0.1, 0.03, 8);
 
 /** Bottom radius, top radius, height of centre, height, and number of branch tips around the edge. */
 const PINES = {
@@ -72,11 +72,11 @@ export function createGiantTreeDef(): DestructibleDef {
       const color = (q + layer) % 2 ? c.leaf : 0x8bbb1f;
       s.group({ at: [0, y, 0], rotate: [0, q * QUARTER, 0] }, () => {
         s.put(quarterDisc(r, thickness), color);
-        for (let i = 0; i < studs; i++) { const a = ((i + 0.5) / studs) * QUARTER; s.put(cylinder(0.15, 0.13, 0.03, 9), color, { at: [Math.cos(a) * ring, thickness / 2 + 0.05, -Math.sin(a) * ring] }); }
+        for (let i = 0; i < studs; i++) { const a = ((i + 0.5) / studs) * QUARTER; s.put(knob(0.15, 0.13, 0.03, 9), color, { at: [Math.cos(a) * ring, thickness / 2 + 0.05, -Math.sin(a) * ring] }); }
       });
     }));
   });
-  parts.push(measured('top', (s) => { s.put(cylinder(0.5, 0.5, 0.06, 18), c.leaf, { at: [0, 4.02, 0] }).put(cylinder(0.15, 0.13, 0.03, 9), c.leaf, { at: [0, 4.32, 0] }); }));
+  parts.push(measured('top', (s) => { s.put(cylinder(0.5, 0.5, 0.06, 18), c.leaf, { at: [0, 4.02, 0] }).put(knob(0.15, 0.13, 0.03, 9), c.leaf, { at: [0, 4.32, 0] }); }));
   // Most of the apples hang on the side that the camera sees.
   [2.5, 1.7, 3.5, 0.6, 5.0].forEach((a, i) => parts.push(measured(`apple${i}`, (s) => {
     const r = i % 2 ? 1.62 : 2.17, y = i % 2 ? 2.8 : 2.1, at = [Math.cos(a) * r, y, Math.sin(a) * r] as const;
@@ -132,7 +132,7 @@ export function createRockDef(size: 'big' | 'small'): DestructibleDef {
     ...assemble([
       ...chunks.map(([x, y, z, rx, ry, rz], i) => measured(`chunk${i}`, (s) => {
         s.put(chunk(rx, ry, rz, i * 7 + (big ? 3 : 1)), colors[big ? i : i * 2 + 1]!, { at: [x, y, z] });
-        if (i === chunks.length - 1) s.put(cylinder(rx * 0.56, 0.1, 0.03, 10), c.mossLight, { at: [x, y + ry * 0.9, z] }).put(cylinder(0.18, 0.1, 0.03, 8), c.mossLight, { at: [x, y + ry * 0.9 + 0.09, z] });
+        if (i === chunks.length - 1) s.put(cylinder(rx * 0.56, 0.1, 0.03, 10), c.mossLight, { at: [x, y + ry * 0.9, z] }).put(knob(0.18, 0.1, 0.03, 8), c.mossLight, { at: [x, y + ry * 0.9 + 0.09, z] });
       })),
       ...(big ? gems : []).map((color, i) => measured(`gem${i}`, (s) => {
         const a = i * 2.1;
