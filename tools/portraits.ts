@@ -12,7 +12,7 @@ export function drawPortraits(size: number): Record<string, string> {
   renderer.setSize(size, size);
   renderer.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene(), sun = new THREE.DirectionalLight(0xfff3df, 2.6);
-  scene.environment = createEnvironment(renderer);
+  scene.environment = createEnvironment(renderer, 0);
   scene.environmentIntensity = 0.75;
   sun.position.set(...tuning.sun.direction);
   scene.add(sun);

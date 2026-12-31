@@ -35,9 +35,9 @@ export class FxSystem {
     this.bursts = new Bursts(scene, facing);
     this.rings = new Rings(scene, 6);
     this.dust = new Dust(scene);
-    this.debris = new Debris(scene, materials.ground);
-    this.leaves = new Leaves(scene, materials.ground);
-    this.drops = new Drops(scene, materials.plastic);
+    this.debris = new Debris(scene, materials.groundSwarm);
+    this.leaves = new Leaves(scene, materials.groundSwarm);
+    this.drops = new Drops(scene, materials.plasticSwarm);
     this.trails = new Trails(scene, toCamera);
     this.listen(events);
   }

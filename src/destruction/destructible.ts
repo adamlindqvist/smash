@@ -18,7 +18,7 @@ const CHAIN_PAUSE = 0.5;
 /** Something damaged and then left alone mends itself after this many seconds, once Buster is this far away. */
 const MEND_AFTER = 14, MEND_DISTANCE = 3;
 
-interface Part { def: PartDef; mesh: THREE.Mesh; attached: boolean; castsShadow: boolean }
+interface Part { def: PartDef; mesh: THREE.Mesh; attached: boolean }
 type State = 'whole' | 'damaged' | 'gone' | 'rebuilding';
 
 export interface Hit {
@@ -56,6 +56,25 @@ export interface DestructionContext {
   onRebuild?: (object: Destructible) => void;
 }
 
+/** Leaves the places of everything in it alone for as long as nothing in it moves, which for most things is nearly always. */
+class Restful extends THREE.Group {
+  private resting = false;
+  /** Everything has been worked out since it was last moved. */
+  private settled = false;
+
+  get atRest(): boolean { return this.resting; }
+  set atRest(resting: boolean) {
+    this.resting = resting;
+    if (!resting) this.settled = false;
+  }
+
+  override updateMatrixWorld(force?: boolean): void {
+    if (!force && (!this.visible || this.settled)) return;
+    super.updateMatrixWorld(force);
+    this.settled = this.resting;
+  }
+}
+
 /** One smashable object: whole -> damaged -> gone -> rebuilt, over and over, without creating anything new. */
 export class Destructible {
   /** Where it stands now. */
@@ -68,9 +87,11 @@ export class Destructible {
    */
   round = 0;
   stage = 0;
-  readonly root = new THREE.Group();
+  readonly root = new Restful();
   /** Farthest any point of its footprint is from its centre. */
   readonly radius: number;
+  /** The same for how far it can block the view, crown and all. */
+  readonly reach: number;
 
   /** Of everything that is drawn, crown and all. */
   private readonly outline: { height: number; radius: number };
@@ -97,10 +118,11 @@ export class Destructible {
         mesh.add(pane);
       }
       // Small loose parts go without a shadow; it would cost as much as that of a whole car.
-      const castsShadow = mesh.castShadow = sizeOf(part.geometry) > 1.15;
-      return { def: part, mesh, attached: true, castsShadow };
+      mesh.castShadow = sizeOf(part.geometry) > 1.15;
+      return { def: part, mesh, attached: true };
     });
     this.radius = Math.hypot(def.size.x, def.size.z) / 2;
+    this.reach = Math.hypot(Math.max(def.size.x, def.crown ?? 0) + 0.7, Math.max(def.size.z, def.crown ?? 0) + 0.7) / 2;
     def.whole.computeBoundingBox();
     const { min, max } = def.whole.boundingBox!;
     this.outline = { height: max.y, radius: Math.hypot(Math.max(max.x, -min.x), Math.max(max.z, -min.z)) };
@@ -220,6 +242,7 @@ export class Destructible {
    */
   step(player: { x: number; z: number }, wait = false, friends: readonly { x: number; z: number }[] = [], leads = true): void {
     this.sinceHit += STEP;
+    if (this.state === 'whole') return;
     const far = (p: { x: number; z: number }) => this.nearestPoint(p.x, p.z).distance > MEND_DISTANCE;
     if (leads && this.state === 'damaged' && this.sinceHit > MEND_AFTER && far(player) && friends.every(far)) this.startRebuild(this.spot);
     if (this.state !== 'gone' && this.state !== 'rebuilding') return;
@@ -240,7 +263,8 @@ export class Destructible {
   render(dt: number): void {
     const w = this.wobble, { root, spot } = this;
     if (this.state === 'rebuilding') this.renderRebuild();
-    if (w.time > 3 && this.state !== 'rebuilding') return; // at rest
+    root.atRest = w.time > 3 && this.state !== 'rebuilding';
+    if (root.atRest) return;
     w.time += dt;
     w.tiltX = damp(w.tiltX, 0, 7, dt);
     w.tiltZ = damp(w.tiltZ, 0, 7, dt);
@@ -255,17 +279,15 @@ export class Destructible {
     root.position.set(spot.x, groundHeight(spot.x, spot.z), spot.z);
   }
 
-  /** Leaves out its shadow when that would fall outside the picture. Pieces on the loose keep theirs. */
-  cullShadow(culling: ShadowCulling): void {
+  /** Leaves out all of it when neither it nor its shadow is in the picture. Pieces on the loose keep theirs. */
+  cull(culling: ShadowCulling): void {
     const { spot, outline } = this, room = this.state === 'rebuilding' ? 2 : 0.4; // it sways, and pieces drop in from above
-    const matters = culling.matters(spot.x, spot.z, outline.height + room, outline.radius + room);
-    this.solidMesh.castShadow = matters;
-    if (!this.whole.visible) for (const part of this.parts) part.mesh.castShadow = part.castsShadow && (matters || !part.attached);
+    this.root.visible = culling.matters(spot.x, spot.z, outline.height + room, outline.radius + room);
   }
 
   /** Whole and in pieces at the same time, for warming up the graphics; `false` puts it back. */
   showEverything(visible: boolean): void {
-    if (visible) { this.showParts(); this.whole.visible = true; }
+    if (visible) { this.showParts(); this.whole.visible = this.root.visible = true; }
     this.root.traverse((o) => { o.frustumCulled = !visible; }); // draw it even if it is out of view
     for (const { mesh } of this.parts) mesh.frustumCulled = !visible;
     if (!visible) this.reset();

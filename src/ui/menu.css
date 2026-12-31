@@ -11,8 +11,8 @@
 }
 @keyframes menu-in { from { opacity: 0; } }
 
-.menu button, .home { padding: 0; color: inherit; font: inherit; touch-action: none; cursor: pointer; -webkit-user-drag: none; }
-.menu button:focus-visible, .home:focus-visible { outline: 5px solid #ffcf14; outline-offset: 4px; }
+.menu button, .home, .reload { padding: 0; color: inherit; font: inherit; touch-action: none; cursor: pointer; -webkit-user-drag: none; }
+.menu button:focus-visible, .home:focus-visible, .reload:focus-visible { outline: 5px solid #ffcf14; outline-offset: 4px; }
 .portrait { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 
 .card {
@@ -63,6 +63,8 @@
 /* Above the layer that takes the touches for joystick and buttons. */
 .home { z-index: 6; right: calc(env(safe-area-inset-right) + 16px); background: rgb(24 60 110 / 62%); opacity: 0.8; }
 .home.held { opacity: 1; }
+/* There is a newer version. Above the menu too, and orange so that a grown-up notices. */
+.reload { z-index: 16; left: calc(env(safe-area-inset-left) + 16px); background: #ff8a14; box-shadow: 0 4px 12px rgb(20 28 50 / 40%); }
 .ring { fill: none; stroke: #ffcf14; stroke-width: 8; stroke-dasharray: 1; stroke-dashoffset: 1; transform: rotate(-90deg); transform-origin: 50px 50px; }
 .held .ring { stroke-dashoffset: 0; transition: stroke-dashoffset var(--hold) linear; }
 

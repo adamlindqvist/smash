@@ -225,7 +225,7 @@ function woods(materials: Materials): THREE.InstancedMesh[] {
   const pointed = tree(c.pine, [[1.35, 1.5, 1.0, 0.7], [1.05, 2.4, 0.95, 0.45], [0.7, 3.3, 1.0, 0.06]]);
   const m = new THREE.Matrix4(), tint = new THREE.Color();
   const row = (geometry: THREE.BufferGeometry, count: number, place: (along: number, back: number) => readonly [number, number], gap: number) => {
-    const mesh = new THREE.InstancedMesh(geometry, materials.ground, count);
+    const mesh = new THREE.InstancedMesh(geometry, materials.groundSwarm, count);
     for (let i = 0; i < count; i++) {
       const [x, z] = place(i * gap + ((i * 7) % 5) * 0.4, 3.2 + ((i * 5) % 7) * 0.9), size = 1 + ((i * 3) % 5) * 0.09;
       mesh.setMatrixAt(i, m.makeRotationY(i).scale(new THREE.Vector3(size, size, size)).setPosition(x, LAWN_HEIGHT, z));
@@ -279,7 +279,7 @@ export function createScenery(materials: Materials, plan: SceneryPlan): Scenery 
   for (const s of corners) add(s, false);
   for (const side of sides) add(side, true);
   // The forest and the beach have fewer studs, so there they can be drawn in larger chunks.
-  const field = new StudField(studs, materials.ground, ({ x, z }) => (z < -HEDGE_LINE || x > HEDGE_LINE + 1 ? 5 * PLATE : 6.8));
+  const field = new StudField(studs, materials.groundSwarm, ({ x, z }) => (z < -HEDGE_LINE || x > HEDGE_LINE + 1 ? 5 * PLATE : 6.8));
   group.add(field.group, ...woods(materials));
   group.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
   const sea = createSea(materials);
@@ -287,7 +287,7 @@ export function createScenery(materials: Materials, plan: SceneryPlan): Scenery 
   return {
     group,
     update(dt, camera) { field.update(camera); sea.update(dt); },
-    warm(visible) { group.traverse((o) => { o.frustumCulled = !visible; }); },
+    warm(visible) { group.traverse((o) => { o.frustumCulled = !visible; }); field.warm(visible); },
   };
 }
 

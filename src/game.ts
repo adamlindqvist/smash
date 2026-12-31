@@ -77,7 +77,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   const player = new PlayerController(world), smash = new Smash([...objects, ...balls], events);
   world.step(); // lets the first movement query see the colliders
 
-  const buster = createBuster(materials.plastic), animator = new Animator(buster.rig);
+  const buster = createBuster(materials.plasticFigure), animator = new Animator(buster.rig);
   buster.mesh.renderOrder = DRAW_ORDER.buster;
   scene.add(buster.mesh);
   const crabs = new Crabs(scene, materials, events, objects, toys.crabs);
@@ -108,7 +108,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     else events.emit('land', { x, y, z, speed, remote });
   }
   /** The first one is made beforehand, so that nothing stutters when he comes. */
-  const newFriend = () => new Friend(scene, materials.plastic), firstFriend = newFriend(), worldName = describeWorld(placements, toys);
+  const newFriend = () => new Friend(scene, materials.plasticFigure), firstFriend = newFriend(), worldName = describeWorld(placements, toys);
   const coop = new Coop(wire, worldName, {
     context, objects, balls, trampolines, player, smash, events, footfall, newFriend, spare: [firstFriend],
     // Not right on top of the others, who most likely began in the same place.
@@ -232,7 +232,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       camera.apply(threeCamera, dt);
       seeThrough.update(threeCamera.position, chest.set(view.x, view.y + 1.1, view.z), feet.set(view.x, view.y + 0.25, view.z), dt);
       shadows.look(threeCamera);
-      for (const object of objects) object.cullShadow(shadows);
+      for (const object of objects) object.cull(shadows);
     },
     warm(visible) {
       fx.warm(visible);

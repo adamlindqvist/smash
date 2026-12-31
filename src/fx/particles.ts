@@ -22,6 +22,7 @@ abstract class Swarm {
     this.mesh.renderOrder = DRAW_ORDER.bits;
     for (let i = 0; i < capacity; i++) this.mesh.setColorAt(i, color.set(0xffffff));
     this.mesh.count = 0;
+    this.mesh.visible = false;
     scene.add(this.mesh);
     this.items = Array.from({ length: capacity }, () => ({ life: 0, time: 1, size: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, spin: 0, floor: 0 }));
   }
@@ -51,10 +52,11 @@ abstract class Swarm {
       this.mesh.setMatrixAt(i, matrix);
     });
     this.mesh.count = last;
+    this.mesh.visible = last > 0;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 
-  warm(visible: boolean): void { this.mesh.count = visible ? 1 : 0; }
+  warm(visible: boolean): void { this.mesh.count = visible ? 1 : 0; this.mesh.visible = visible; }
 
   protected abstract move(p: Particle, dt: number): void;
   /** Size over the particle's life, 0 at birth and 1 at death. */

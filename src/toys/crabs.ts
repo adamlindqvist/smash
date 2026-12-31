@@ -38,10 +38,12 @@ export class Crabs {
 
   constructor(scene: THREE.Scene, materials: Materials, events: Emitter, objects: readonly Destructible[], homes: readonly { x: number; z: number }[]) {
     this.nearby = objects.filter((o) => o.spot.x > HEDGE_LINE);
-    this.mesh = castSimpleShadow(new THREE.InstancedMesh(crab(), materials.plastic, homes.length));
+    this.mesh = castSimpleShadow(new THREE.InstancedMesh(crab(), materials.plasticSwarm, homes.length));
     this.mesh.receiveShadow = true;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(HEDGE_LINE + 7.5, 0, 0), HEDGE_LINE + 1); // the whole beach
+    for (let i = 0; i < homes.length; i++) this.mesh.setColorAt(i, new THREE.Color(0xffffff)); // like everything else drawn with this material
+    this.mesh.customDepthMaterial = new THREE.MeshDepthMaterial(); // its own, for the same reason that it has its own plastic
     scene.add(this.mesh);
     this.crabs = homes.map(({ x, z }, i) => ({ x, z, homeX: x, homeZ: z, goalX: x, goalZ: z, wait: 1 + i, heading: -0.4, hidden: 0, hideFor: 0, hop: 0, hopSpeed: 0, pace: 0 }));
     // The ground shakes, and they all jump.

@@ -36,6 +36,23 @@ for (const [place, x, z] of [['town', -4.2, -7.4], ['forest', -1.6, -24], ['beac
   expect(worst(triangles)).toBeLessThanOrEqual(budget.triangles);
 });
 
+test('prepares nothing in the middle of the game, where it would be felt as a jerk', async ({ page }) => {
+  await page.goto('/?test&quality=low');
+  await ready(page);
+  const [before, after] = await page.evaluate(async () => {
+    window.__paused = true;
+    const count = () => [window.__smash!.programs, window.__smash!.textures] as const, frame = () => new Promise(requestAnimationFrame);
+    await frame();
+    const before = count();
+    for (const [x, z] of [[-4.2, -7.4], [-1.6, -24], [24, 4], [0, 14]] as const) {
+      window.__place!(x, z);
+      for (let i = 0; i < 25; i++) { window.__fastForward!(0.2, true); await frame(); }
+    }
+    return [before, count()];
+  });
+  expect(after).toEqual(before);
+});
+
 test('runs, jumps and resets with the keyboard', async ({ page }) => {
   await playLocal(page);
   const start = await focus(page);
