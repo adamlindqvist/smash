@@ -21,7 +21,9 @@ export type Happening =
   | ['rebuild', object: number, round: number, spot: number]
   | ['swing', kind: number] | ['slam'] | ['jump'] | ['land', speed: number]
   | ['bounce', x: number, z: number, strength: number]
-  | ['ball', ball: number, strength: number];
+  | ['ball', ball: number, strength: number]
+  /** One of the coins that came out of an object in that round was picked up. */
+  | ['coin', object: number, round: number, coin: number];
 
 export type Message =
   /** How things are with me, `c` milliseconds on my clock, how many coins I have if any, and what has happened since last time. */

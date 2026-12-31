@@ -46,6 +46,8 @@ export interface CoopParts {
   coins(): number;
   /** Told now and then how many somebody else has. */
   onCoins(id: string, coins: number): void;
+  /** Somebody else picked up a coin that lies here as well. */
+  takeCoin(object: number, round: number, n: number, by: Vec3Like): void;
   /** Called when this player joins a town where there already are `others`. */
   onJoined(others: number): void;
 }
@@ -89,6 +91,7 @@ export class Coop {
   }
 
   jumped(): void { this.tell(['jump']); }
+  tookCoin(object: number, round: number, n: number): void { this.tell(['coin', object, round, n]); }
   landed(speed: number): void { this.tell(['land', short(speed)]); }
 
   /** Somebody else is in the same town. */
@@ -223,6 +226,7 @@ export class Coop {
       case 'land': friend.land(h[1]); footfall('land', at, h[1], true); break;
       case 'bounce': trampolines.spring(h[1], h[2]); events.emit('bounce', { x: h[1], y: 0.3, z: h[2], strength: h[3], remote: true }); break;
       case 'ball': if (balls[h[1]]?.mine === false) balls[h[1]]!.thump(h[2]); break;
+      case 'coin': this.parts.takeCoin(h[1], h[2], h[3], friend.position); break;
     }
   }
 

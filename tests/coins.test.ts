@@ -1,49 +1,121 @@
+import * as THREE from 'three';
 import { beforeEach, beforeAll, describe, expect, it } from 'vitest';
-import { coins } from '../src/config/coins';
+import { coins as worth } from '../src/config/coins';
 import { useScore } from '../src/config/score';
-import { initPhysics } from '../src/physics/world';
+import { tuning } from '../src/config/tuning';
+import { Emitter } from '../src/core/events';
+import type { Destructible, Hit } from '../src/destruction/destructible';
+import { createPhysicsWorld, collision, initPhysics, RAPIER } from '../src/physics/world';
+import { LooseCoins } from '../src/toys/coins';
+import { triangleCount } from '../src/render/geometry';
+import { addGroundColliders } from '../src/world/bounds';
 import { planWorld } from '../src/world/plan';
-import { setUp } from './stage';
+import { materials, setUp, STEP } from './stage';
 
 beforeAll(initPhysics);
-const { objects } = planWorld();
 beforeEach(() => useScore.getState().clear());
+const plan = planWorld();
+const blow = { x: 0, z: -1, dirX: 0, dirZ: 1, power: 1, source: 'fist' as const };
+
+/** One thing in the middle of the road, and the coins that come out of it. */
+function one(kind: string) {
+  const { def } = plan.objects.find((o) => o.def.kind === kind)!, stage = setUp({ at: [-8, -8], things: [{ def, spots: [{ x: 0, z: 0, yaw: 0 }] }] });
+  const coins = new LooseCoins(stage.scene, materials, stage.events, stage.objects, []), picked: boolean[] = [];
+  stage.context.onSmashed = (object, hit) => coins.drop(object, hit);
+  stage.events.on('coin', ({ remote }) => picked.push(!!remote));
+  const wait = (seconds: number, at = { x: 50, y: 0, z: 50 }) => { for (let i = Math.round(seconds / STEP); i > 0; i--) coins.step({ position: at }); };
+  return { ...stage, thing: stage.objects[0]!, coins, picked, wait };
+}
 
 describe('coins', () => {
-  const one = (kind: string) => { const { def } = objects.find((o) => o.def.kind === kind)!; return setUp({ at: [-8, -8], things: [{ def, spots: [{ x: 0, z: 0, yaw: 0 }] }] }); };
-  const blow = { x: 0, z: -1, dirX: 0, dirZ: 1, power: 1, source: 'fist' as const };
-
   it('come when something falls apart, not for every blow, and again when it has been rebuilt', () => {
-    const { events, objects: [car], run } = one('car'), popped: number[] = [];
-    events.on('coins', ({ count }) => popped.push(count));
+    const { thing: car, coins, run } = one('car');
     for (let round = 1; round <= 2; round++) {
-      for (let i = 1; i < car!.def.stages.length; i++) car!.hit(blow);
-      expect(popped.length).toBe(round - 1);
-      car!.hit(blow);
-      car!.hit(blow); // nothing is left to hit
-      expect(popped).toEqual(Array(round).fill(coins.car));
+      for (let i = 1; i < car.def.stages.length; i++) car.hit(blow);
+      expect(coins.places.length).toBe((round - 1) * worth.car);
+      car.hit(blow);
+      car.hit(blow); // nothing is left to hit
+      expect(coins.places.length).toBe(round * worth.car);
       run(12);
-      expect(car!.state).toBe('whole');
+      expect(car.state).toBe('whole');
     }
   });
 
-  it('pop out where the thing stood, never out of the picture', () => {
-    for (const kind of ['lighthouse', 'house', 'mushroom']) {
-      const { events, objects: [thing] } = one(kind);
-      let at = { x: NaN, y: NaN, z: NaN };
-      events.on('coins', ({ x, y, z }) => { at = { x, y, z }; });
-      thing!.hit({ ...blow, power: 9 });
-      expect([at.x, at.z], kind).toEqual([0, 0]);
-      expect(at.y, kind).toBeGreaterThan(0.4);
-      expect(at.y, kind).toBeLessThan(2.6);
+  it('are picked up by running over them, but not before they have landed, nor from high above', () => {
+    const { thing, coins, picked, wait } = one('house');
+    thing.hit({ ...blow, power: 9 });
+    const [first] = coins.places as [{ x: number; z: number }];
+    wait(0.3, { ...first, y: 0 });
+    expect(picked).toEqual([]);
+    wait(1, { ...first, y: 3 });
+    expect(picked).toEqual([]);
+    for (const { x, z } of coins.places) wait(0.1, { x, y: 0, z });
+    expect(picked).toEqual(Array(worth.house).fill(false));
+    wait(1);
+    expect(coins.places).toEqual([]);
+  });
+
+  it('that nobody wants disappear, and there are never too many', () => {
+    const { thing, coins, wait } = one('lighthouse');
+    for (let i = 0; i < 9; i++) { thing.hit({ ...blow, power: 9 }); thing.reset(); }
+    expect(coins.places.length).toBe(60);
+    wait(21);
+    expect(coins.places).toEqual([]);
+    expect(triangleCount(coins.mesh.geometry) * 60).toBeLessThan(12_000);
+  });
+
+  it('that somebody else picked up are gone, even if that was heard of first', () => {
+    const { thing, coins, picked, wait } = one('car'), friend = { x: 1, y: 0, z: 1 };
+    coins.take(0, 0, 2, friend);
+    thing.hit({ ...blow, power: 9 });
+    expect(coins.places.length).toBe(worth.car - 1);
+    coins.take(0, 0, 0, friend);
+    coins.take(0, 0, 0, friend);
+    expect(picked).toEqual([true]);
+    wait(1);
+    expect(coins.places.length).toBe(worth.car - 2);
+  });
+
+  it('always land where Buster can stand, whatever is smashed anywhere, from any side', () => {
+    const scene = new THREE.Scene(), world = createPhysicsWorld();
+    addGroundColliders(world);
+    const { objects } = setUp({ at: [-8, -8], things: plan.objects.map(({ def, spots }) => ({ def, spots: [...spots] })) });
+    for (const o of objects) if (!o.isFragile) for (const { x, z, yaw } of o.places) {
+      world.createCollider(RAPIER.ColliderDesc.cuboid(o.def.size.x / 2, 2, o.def.size.z / 2).setTranslation(x, 2, z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(collision.solid));
     }
+    world.step();
+    const { radius, halfHeight } = tuning.player, buster = new RAPIER.Capsule(halfHeight, radius), upright = { x: 0, y: 0, z: 0, w: 1 };
+    let far = 0;
+    for (const object of objects) for (let side = 0; side < 6; side++) {
+      const a = side * 1.05, coins = new LooseCoins(scene, materials, new Emitter(), objects, plan.toys.trampolines);
+      const at = object.nearestPoint(object.spot.x - Math.cos(a) * 9, object.spot.z - Math.sin(a) * 9);
+      coins.drop(object, { x: at.x, z: at.z, dirX: Math.cos(a), dirZ: Math.sin(a) });
+      expect(coins.places.length, object.def.kind).toBe(worth[object.def.kind]);
+      for (const { x, z } of coins.places) {
+        const inTheWay = world.intersectionWithShape({ x, y: radius + halfHeight + 0.05, z }, upright, buster, undefined, collision.player);
+        expect(inTheWay, `${object.def.kind} at ${object.spot.x}, ${object.spot.z}: coin at ${x}, ${z}`).toBeNull();
+        far = Math.max(far, Math.hypot(x - at.x, z - at.z));
+      }
+    }
+    expect(far).toBeLessThan(8);
+  });
+
+  it('land in the same places on every iPad, although the others get rounded numbers', () => {
+    const { objects } = setUp({ at: [-8, -8], things: plan.objects.map(({ def, spots }) => ({ def, spots: [...spots] })) }) as { objects: Destructible[] };
+    const lie = (round: (v: number) => number) => {
+      const coins = new LooseCoins(new THREE.Scene(), materials, new Emitter(), objects, plan.toys.trampolines);
+      const hit: Pick<Hit, 'x' | 'z' | 'dirX' | 'dirZ'> = { x: round(1.23456), z: round(-2.34567), dirX: round(0.6123456), dirZ: round(0.7905678) };
+      coins.drop(objects.find((o) => o.def.kind === 'house')!, hit);
+      return coins.places.map(({ x, z }) => [x, z]);
+    };
+    expect(lie((v) => v)).toEqual(lie((v) => Math.round(v * 1000) / 1000));
   });
 
   it('are worth more the bigger the thing', () => {
-    expect(coins.lighthouse).toBeGreaterThan(coins.house);
-    expect(coins.house).toBeGreaterThan(coins.car);
-    expect(coins.car).toBeGreaterThan(coins.fence);
-    expect(Math.min(...Object.values(coins))).toBe(1);
+    expect(worth.lighthouse).toBeGreaterThan(worth.house);
+    expect(worth.house).toBeGreaterThan(worth.car);
+    expect(worth.car).toBeGreaterThan(worth.fence);
+    expect(Math.min(...Object.values(worth))).toBe(1);
   });
 
   it('are added up, and a new round begins without any', () => {

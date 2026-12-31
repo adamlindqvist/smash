@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ready } from './start';
+import { coinsLying, pickUpCoin, ready } from './start';
 
 test.use({ hasTouch: true });
 
@@ -73,8 +73,10 @@ test('the home button must be held, and leads back to a fresh start', async ({ p
   await button(page, 'Spela lokalt').tap();
   const start = await focus(page), home = page.locator('.home');
   await page.keyboard.down('KeyF');
-  await expect(page.locator('.purse')).not.toHaveText('0'); // the car stands right beside him
+  await expect.poll(() => coinsLying(page)).toBeGreaterThan(0); // the car stands right beside him
   await page.keyboard.up('KeyF');
+  await pickUpCoin(page);
+  await expect(page.locator('.purse')).not.toHaveText('0');
   await page.keyboard.down('KeyS');
   await page.waitForTimeout(400);
   await page.keyboard.up('KeyS');
@@ -91,6 +93,7 @@ test('the home button must be held, and leads back to a fresh start', async ({ p
   await expect(page.locator('.purse')).toHaveCount(0);
   await button(page, 'Spela lokalt').tap();
   await expect(page.locator('.purse')).toHaveText('0');
+  expect(await coinsLying(page)).toBe(0);
 });
 
 test('shows when there is no contact, and the game goes on', async ({ page }) => {

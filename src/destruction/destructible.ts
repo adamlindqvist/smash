@@ -1,6 +1,5 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import { coins } from '../config/coins';
 import { tuning } from '../config/tuning';
 import { clamp, damp } from '../core/math';
 import type { Emitter, HitSource } from '../core/events';
@@ -18,8 +17,6 @@ const STEP = tuning.physics.step, PLAYER_ROOM = tuning.player.radius + 0.25;
 const CHAIN_PAUSE = 0.5;
 /** Something damaged and then left alone mends itself after this many seconds, once Buster is this far away. */
 const MEND_AFTER = 14, MEND_DISTANCE = 3;
-/** Coins pop out of the top of things, but never from higher up than this, or they would leave the picture. */
-const COIN_HEIGHT = 1.6;
 
 interface Part { def: PartDef; mesh: THREE.Mesh; attached: boolean; castsShadow: boolean }
 type State = 'whole' | 'damaged' | 'gone' | 'rebuilding';
@@ -57,6 +54,8 @@ export interface DestructionContext {
   /** For keeping two iPads alike: called when something here is hit or begins to be rebuilt, but not when it follows the other iPad. */
   onHit?: (object: Destructible, hit: Hit) => void;
   onRebuild?: (object: Destructible) => void;
+  /** Called when something falls apart, whoever did it. */
+  onSmashed?: (object: Destructible, hit: Hit) => void;
 }
 
 /** One smashable object: whole -> damaged -> gone -> rebuilt, over and over, without creating anything new. */
@@ -174,13 +173,14 @@ export class Destructible {
     this.context.events.emit('impact', {
       point: { x: hit.x, y, z: hit.z }, dirX: hit.dirX, dirZ: hit.dirZ, final: last, source: hit.source, remote: hit.remote, kind: this.def.kind, bits: this.def.bits, radius: this.radius,
     });
-    if (last) this.context.events.emit('coins', {
-      x: this.spot.x, y: groundHeight(this.spot.x, this.spot.z) + Math.min(this.outline.height, COIN_HEIGHT), z: this.spot.z, count: coins[this.def.kind], remote: hit.remote,
-    });
+    if (last) this.context.onSmashed?.(this, hit);
     if (!hit.remote) this.context.onHit?.(this, hit);
     if (last && this.def.fountain) this.context.events.emit('fountain', { x: this.spot.x, y: groundHeight(this.spot.x, this.spot.z) + 0.15, z: this.spot.z, seconds: this.def.fountain });
     return true;
   }
+
+  /** Everywhere it can stand. */
+  get places(): readonly Spot[] { return this.spots; }
 
   /** Where it stands, as a number that means the same on both iPads. */
   get spotIndex(): number { return this.spots.indexOf(this.spot); }

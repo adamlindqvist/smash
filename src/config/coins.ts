@@ -1,6 +1,6 @@
 import type { ObjectKind } from '../destruction/types';
 
-/** What everything is worth when it falls apart. As many coins as this jump out of it, so that even somebody who cannot count sees that a house is more than a fence. */
+/** What everything is worth when it falls apart. As many coins as this jump out of it, to be picked up, so that even somebody who cannot count sees that a house is more than a fence. */
 export const coins: Record<ObjectKind, number> = {
   lighthouse: 10, house: 5, kiosk: 5, car: 3, boat: 3,
   tree: 2, pine: 2, palm: 2, rock: 2, lamp: 2, castle: 2,

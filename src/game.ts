@@ -28,6 +28,7 @@ import { Smash } from './player/smash';
 import type { Materials } from './render/materials';
 import { ShadowCulling } from './render/shadowCulling';
 import { Ball } from './toys/ball';
+import { LooseCoins } from './toys/coins';
 import { Crabs } from './toys/crabs';
 import { Trampolines } from './toys/trampoline';
 import { addGroundColliders } from './world/bounds';
@@ -61,6 +62,10 @@ export interface Game {
   condition(): string;
   /** Puts everything back as it was at the start. */
   reset(): void;
+  /** The same, and without any coins, for the next one who plays. */
+  newRound(): void;
+  /** Where coins lie; for the tests. */
+  coins(): { x: number; z: number }[];
   /** Puts Buster somewhere else at once; only for tests and pictures. */
   place(x: number, z: number): void;
   dispose(): void;
@@ -82,7 +87,9 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   buster.mesh.renderOrder = DRAW_ORDER.buster;
   scene.add(buster.mesh);
   const crabs = new Crabs(scene, materials, events, objects, toys.crabs);
-  const contact = new ContactShadows(scene, objects, balls, toys.trampolines);
+  const coins = new LooseCoins(scene, materials, events, objects, toys.trampolines);
+  context.onSmashed = (object, hit) => coins.drop(object, hit);
+  const contact = new ContactShadows(scene, objects, balls, toys.trampolines, coins);
   const fx = new FxSystem(scene, materials, events), seeThrough = new SeeThrough(objects, materials), shadows = new ShadowCulling();
   const detachAudio = attachAudio(events, player.position), detachKeyboard = attachKeyboard(input);
 
@@ -113,15 +120,18 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   const coop = new Coop(wire, worldName, {
     context, objects, balls, trampolines, player, smash, events, footfall, newFriend, spare: [firstFriend],
     coins: () => useScore.getState().mine,
-    onCoins: (id, coins) => useScore.getState().hear(id, coins),
+    onCoins: (id, count) => useScore.getState().hear(id, count),
+    takeCoin: (...coin) => coins.take(...coin),
     // Not right on top of the others, who most likely began in the same place.
     onJoined(others) {
+      coins.clear(); // they came from his own town, which is no more
       const [x, z] = tuning.player.start, [dx, dz] = BESIDE[others - 1] ?? BESIDE[0]!;
       if (Math.hypot(player.position.x - x, player.position.z - z) > 0.5) return;
       player.place(x + dx, z + dz);
       camera.snap(player.position);
     },
   });
+  coins.onTaken = (...coin) => coop.tookCoin(...coin);
   player.onJump = () => { coop.jumped(); footfall('jump', player.position, 0, false); };
   player.onLand = (speed) => {
     // A slam makes its own, much bigger noise, but not in the water.
@@ -142,7 +152,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     camera.kick(dirX, dirZ, big ? 1 : 0.65);
     if (big) camera.backOff();
   });
-  events.on('coins', ({ count, remote }) => { if (!remote) useScore.getState().earn(count); });
+  events.on('coin', ({ remote }) => { if (!remote) useScore.getState().earn(1); });
   events.on('slam', ({ x, z, remote }) => {
     if (!remote) {
       freeze = tuning.smash.bigHitStop;
@@ -164,6 +174,11 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     for (const object of objects) object.reset();
     for (const ball of balls) ball.goHome();
     trampolines.reset();
+    forgetCoins();
+  }
+
+  function forgetCoins(): void {
+    coins.clear();
     useScore.getState().clear();
   }
 
@@ -189,6 +204,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     world.step();
     fragments.step(player, ...company);
     chain.step();
+    coins.step(player);
     for (const ball of balls) ball.step(player, objects, company);
     let rebuilding = objects.reduce((n, o) => n + (o.state === 'rebuilding' ? 1 : 0), 0);
     for (const object of objects) {
@@ -218,6 +234,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       const company = coop.friends, places = company.map((f) => f.position);
       crabs.update(played, view, places);
       fragments.render(clock.alpha);
+      coins.render(played, view);
       for (const object of objects) object.render(dt);
       buster.mesh.position.set(view.x, view.y, view.z);
       buster.mesh.rotation.y = view.heading;
@@ -243,6 +260,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       fx.warm(visible);
       seeThrough.warm(visible);
       firstFriend.warm(visible);
+      coins.warm(visible);
       for (const mesh of [crabs.mesh, ...trampolines.meshes, ...balls.map((b) => b.mesh)]) { mesh.visible = true; mesh.frustumCulled = !visible; }
       if (visible) scene.add(samples); else samples.removeFromParent();
       // One broken object of every kind uploads all the parts; they share their shapes with the others.
@@ -264,6 +282,8 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     friends: () => coop.friends.map((f) => f.position),
     condition: () => objects.map((o) => (o.state === 'rebuilding' ? `${o.round}.0.${o.spotIndex}` : `${o.round}.${o.stage}.${o.spotIndex}`)).join(' '),
     reset,
+    newRound() { reset(); forgetCoins(); }, // also when the town was shared and stayed as it was
+    coins: () => coins.places.map(({ x, z }) => ({ x, z })),
     place(x, z) { player.place(x, z); camera.snap(player.position); },
     dispose() {
       detachKeyboard();

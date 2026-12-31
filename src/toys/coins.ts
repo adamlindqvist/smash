@@ -1,0 +1,169 @@
+import * as THREE from 'three';
+import { coins as worth } from '../config/coins';
+import { palette as c } from '../config/palette';
+import { tuning } from '../config/tuning';
+import type { Emitter, Vec3Like } from '../core/events';
+import type { Destructible } from '../destruction/destructible';
+import { cylinder, Sculpt } from '../render/geometry';
+import type { Materials } from '../render/materials';
+import { isInside } from '../world/bounds';
+import { groundHeight, HEDGE_LINE, isBeach, surfaceHeight } from '../world/layout';
+
+const STEP = tuning.physics.step, TAU = Math.PI * 2;
+/** There are never more than this many; the oldest make room. */
+const CAPACITY = 60;
+/** Seconds in the air, until they can be picked up, on the ground in all, and blinking at the end of that. */
+const FLIGHT = 0.6, LIFETIME = 20, BLINKING = 3;
+/** Seconds between coins from the same thing, and that it takes one to fly to whoever took it. */
+const STAGGER = 0.05, GRAB = 0.16;
+/** How near he must be, from his middle to the coin's, and how high above it he can be. Generous: small thumbs do not steer that well. */
+const REACH = 1.15, REACH_UP = 1.7;
+/** Buster must be able to stand where a coin lies, or he might not get to it. */
+const ROOM = tuning.player.radius + 0.1, HEDGE_ROOM = 0.38 + ROOM, PAD_ROOM = tuning.trampoline.radius + 0.8;
+/** Farther than this from the middle of the picture they cannot be seen. */
+const IN_VIEW = 17;
+/** Never from higher up than this, or they would leave the picture. */
+const HIGHEST = 2;
+
+interface Coin {
+  /** Which thing it came from, how often that had been rebuilt, and which of its coins this is: the same on every iPad. */
+  object: number; round: number; n: number;
+  fromX: number; fromY: number; fromZ: number;
+  x: number; z: number;
+  /** Seconds since it popped out; negative while it waits for its turn. */
+  age: number;
+  /** Who took it, and for how long it has been flying there. */
+  by: Vec3Like | null; taken: number;
+}
+
+/** Plain, because there can be many: a gold coin with a star on both sides, standing on its edge. */
+function shape(): THREE.BufferGeometry {
+  const star = new THREE.Shape(Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * TAU + Math.PI / 2, r = i % 2 ? 0.115 : 0.26; return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r); }));
+  const s = new Sculpt().put(cylinder(0.42, 0.13, 0.03, 16), c.coinEdge, { rotate: [Math.PI / 2, 0, 0] });
+  for (const yaw of [0, Math.PI]) s.group({ rotate: [0, yaw, 0] }, () => s.put(new THREE.CircleGeometry(0.335, 16), c.coin, { at: [0, 0, 0.068] }).put(new THREE.ShapeGeometry(star), c.coinLight, { at: [0, 0, 0.078] }));
+  return s.build();
+}
+
+/** The same thousandth of a unit on every iPad, although only the others get rounded numbers. */
+const even = (v: number) => Math.round(v * 1000) / 1000;
+
+/**
+ * Coins that jump out of what was smashed and lie on the ground until somebody runs over them. Where they land
+ * follows from what was hit and how, so everybody in town sees the same coins without being told.
+ */
+export class LooseCoins {
+  readonly mesh: THREE.InstancedMesh;
+  /** Called when this player picks one up. */
+  onTaken: ((object: number, round: number, n: number) => void) | null = null;
+
+  private coins: Coin[] = [];
+  /** Taken by somebody else before they popped out here. */
+  private early: string[] = [];
+  private time = 0;
+  private readonly solid: readonly Destructible[];
+  private readonly m = new THREE.Matrix4();
+  private readonly q = new THREE.Quaternion();
+  private readonly at = new THREE.Vector3();
+  private readonly size = new THREE.Vector3();
+  private readonly up = new THREE.Vector3(0, 1, 0);
+
+  constructor(scene: THREE.Scene, materials: Materials, private readonly events: Emitter, private readonly objects: readonly Destructible[], private readonly pads: readonly { x: number; z: number }[]) {
+    this.solid = objects.filter((o) => !o.isFragile);
+    this.mesh = new THREE.InstancedMesh(shape(), materials.plastic, CAPACITY);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    scene.add(this.mesh);
+  }
+
+  /** Where they lie, or are about to land. */
+  get places(): readonly { x: number; z: number }[] { return this.coins.filter((k) => !k.by); }
+
+  /** `object` has just fallen apart from a blow at (x, z). */
+  drop(object: Destructible, blow: { x: number; z: number; dirX: number; dirZ: number }): void {
+    const id = this.objects.indexOf(object), { round, spot, def } = object, count = worth[def.kind];
+    const spots = this.landings(object, count, { x: even(blow.x), z: even(blow.z), dirX: even(blow.dirX), dirZ: even(blow.dirZ) }, id * 131 + round);
+    spots.forEach(({ x, z }, n) => {
+      const gone = this.early.indexOf(`${id}.${round}.${n}`);
+      if (gone >= 0) { this.early.splice(gone, 1); return; }
+      this.coins.push({ object: id, round, n, fromX: spot.x, fromY: groundHeight(spot.x, spot.z) + Math.min(def.size.y, HIGHEST), fromZ: spot.z, x, z, age: -n * STAGGER, by: null, taken: 0 });
+    });
+    if (this.coins.length > CAPACITY) this.coins.splice(0, this.coins.length - CAPACITY);
+  }
+
+  /** Somebody else picked one up. */
+  take(object: number, round: number, n: number, by: Vec3Like): void {
+    const coin = this.coins.find((k) => k.object === object && k.round === round && k.n === n);
+    if (!coin) { this.early.push(`${object}.${round}.${n}`); if (this.early.length > CAPACITY) this.early.shift(); return; }
+    if (!coin.by) this.grab(coin, by, true); // otherwise both got there at the same moment, and both may keep it
+  }
+
+  /** One fixed step. */
+  step(player: { position: Vec3Like }): void {
+    if (!this.coins.length) return;
+    const { x, y, z } = player.position;
+    for (const coin of this.coins) {
+      coin.age += STEP;
+      if (coin.by) coin.taken += STEP;
+      else if (coin.age > FLIGHT && y < REACH_UP && (coin.x - x) ** 2 + (coin.z - z) ** 2 < REACH ** 2) {
+        this.grab(coin, player.position, false);
+        this.onTaken?.(coin.object, coin.round, coin.n);
+      }
+    }
+    if (this.coins.some((k) => k.taken > GRAB || k.age > LIFETIME)) this.coins = this.coins.filter((k) => k.taken <= GRAB && k.age <= LIFETIME);
+  }
+
+  render(dt: number, focus: { x: number; z: number }): void {
+    this.time += dt;
+    let i = 0;
+    for (const { x, z, fromX, fromY, fromZ, age, by, taken, n } of this.coins) {
+      if (age < 0 || Math.hypot(x - focus.x, z - focus.z) > IN_VIEW || (!by && age > LIFETIME - BLINKING && age % 0.3 < 0.12)) continue;
+      const t = Math.min(1, age / FLIGHT), rest = surfaceHeight(x, z) + 0.55;
+      this.at.set(fromX + (x - fromX) * t, fromY + (rest - fromY) * t + 4 * 1.7 * t * (1 - t), fromZ + (z - fromZ) * t);
+      if (t === 1) this.at.y += Math.abs(Math.sin((age - FLIGHT) * 9)) * 0.3 * Math.exp(-(age - FLIGHT) * 4) + Math.sin(this.time * 3 + n) * 0.05;
+      let size = Math.min(1, 0.4 + age * 5);
+      if (by) {
+        const k = Math.min(1, taken / GRAB);
+        this.at.lerp({ x: by.x, y: by.y + groundHeight(by.x, by.z) + 1.3, z: by.z } as THREE.Vector3, k);
+        size *= 1 - 0.6 * k;
+      }
+      this.mesh.setMatrixAt(i++, this.m.compose(this.at, this.q.setFromAxisAngle(this.up, age * (t < 1 ? 13 : 3.2) + n), this.size.setScalar(size)));
+    }
+    this.mesh.count = i;
+    if (i) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+
+  clear(): void { this.coins = []; this.early = []; }
+  warm(visible: boolean): void { this.mesh.count = visible ? 1 : 0; }
+
+  private grab(coin: Coin, by: Vec3Like, remote: boolean): void {
+    coin.by = by;
+    this.events.emit('coin', { x: coin.x, y: surfaceHeight(coin.x, coin.z) + 0.55, z: coin.z, remote });
+  }
+
+  /** Scattered on the side that the blow came from, where whoever dealt it can see them, but not right at his feet. */
+  private landings(object: Destructible, count: number, { x, z, dirX, dirZ }: { x: number; z: number; dirX: number; dirZ: number }, seed: number): { x: number; z: number }[] {
+    const found: { x: number; z: number }[] = [], back = Math.atan2(-dirZ, -dirX);
+    let dice = (seed * 7919 + 17) % 2147483647;
+    const random = () => (dice = (dice * 16807) % 2147483647) / 2147483647;
+    const apart = (px: number, pz: number, room: number) => found.every((f) => Math.hypot(f.x - px, f.z - pz) > room);
+    for (let tries = 0; tries < 60 && found.length < count; tries++) {
+      const a = back + (random() - 0.5) * 3.8, d = 1.4 + random() * 2.8, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      if (apart(px, pz, 0.8) && this.canLie(px, pz, object.spot)) found.push({ x: px, z: pz });
+    }
+    // Hemmed in: the nearest places there are.
+    for (let d = 0.5; d < 12 && found.length < count; d += 0.5) for (let i = 0; i < 16 && found.length < count; i++) {
+      const a = back + (i / 16) * TAU, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      if (apart(px, pz, 0.45) && this.canLie(px, pz, object.spot)) found.push({ x: px, z: pz });
+    }
+    return found;
+  }
+
+  /** Can Buster stand there, also when everything has been rebuilt, and without having to cross a hedge from the thing at `near`? */
+  private canLie(x: number, z: number, near: { x: number; z: number }): boolean {
+    if (!isInside(x, z, ROOM) || isBeach(x, z) !== isBeach(near.x, near.z) || z < -HEDGE_LINE !== near.z < -HEDGE_LINE) return false;
+    if (Math.abs(z + HEDGE_LINE) < HEDGE_ROOM || Math.abs(x - HEDGE_LINE) < HEDGE_ROOM) return false;
+    if (this.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_ROOM)) return false;
+    return this.solid.every((o) => o.places.every((s) => Math.hypot(s.x - x, s.z - z) > o.radius + ROOM || o.nearestPoint(x, z, s).distance > ROOM));
+  }
+}

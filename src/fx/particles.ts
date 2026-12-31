@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { palette as c } from '../config/palette';
 import { DRAW_ORDER } from './drawOrder';
-import { cylinder, extrude, Sculpt, sphere } from '../render/geometry';
+import { Sculpt, sphere } from '../render/geometry';
 
 const matrix = new THREE.Matrix4(), position = new THREE.Vector3(), scale = new THREE.Vector3(), turn = new THREE.Quaternion(), euler = new THREE.Euler(), color = new THREE.Color();
 const random = (min: number, max: number) => min + Math.random() * (max - min);
@@ -26,10 +26,9 @@ abstract class Swarm {
     this.items = Array.from({ length: capacity }, () => ({ life: 0, time: 1, size: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, spin: 0, floor: 0 }));
   }
 
-  /** With a `delay` it waits that many seconds, unseen, before it sets off. */
-  protected add(p: Omit<Particle, 'time'>, tint?: number, delay = 0): void {
+  protected add(p: Omit<Particle, 'time'>, tint?: number): void {
     const i = this.next++ % this.items.length;
-    Object.assign(this.items[i]!, p, { time: p.life, life: p.life + delay });
+    Object.assign(this.items[i]!, p, { time: p.life });
     this.stirred = true;
     if (tint !== undefined) {
       this.mesh.setColorAt(i, color.set(tint));
@@ -43,8 +42,7 @@ abstract class Swarm {
     let last = 0;
     this.items.forEach((p, i) => {
       p.life -= dt;
-      if (p.life > p.time) { last = i + 1; scale.setScalar(0); }
-      else if (p.life > 0) {
+      if (p.life > 0) {
         this.move(p, dt);
         last = i + 1;
         scale.setScalar(p.size * this.sizeOver(1 - p.life / p.time));
@@ -177,41 +175,4 @@ export class Drops extends Swarm {
     if (p.y < p.floor && p.vy < 0) { p.y = p.floor; p.vy *= -0.25; p.vx *= 0.5; p.vz *= 0.5; }
   }
   protected sizeOver(t: number): number { return t < 0.7 ? 1 : 1 - (t - 0.7) / 0.3; }
-}
-
-const COIN_TIME = 0.85;
-
-/** A gold coin with a star on both sides, standing on its edge. */
-function coinGeometry(): THREE.BufferGeometry {
-  const star = new THREE.Shape(Array.from({ length: 10 }, (_, i) => {
-    const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.105 : 0.23;
-    return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r);
-  }));
-  const face: [number, number, number] = [Math.PI / 2, 0, 0];
-  return new Sculpt().put(cylinder(0.42, 0.11, 0.03, 22), c.coinEdge, { rotate: face }).put(cylinder(0.34, 0.14, 0.02, 22), c.coin, { rotate: face })
-    .put(extrude(star, 0.2, 0.02), c.coinLight).build();
-}
-
-/** Coins that jump out of what was smashed, spin in the air and are gone. Nobody has to pick them up. */
-export class Coins extends Swarm {
-  constructor(scene: THREE.Object3D, material: THREE.Material) { super(scene, coinGeometry(), material, 40); }
-
-  /** One goes straight up; several follow each other out in a circle. */
-  pop(count: number, x: number, y: number, z: number): void {
-    const from = random(0, Math.PI * 2);
-    for (let i = 0; i < count; i++) {
-      const a = from + (i / count) * Math.PI * 2, out = count > 1 ? 1 : 0;
-      this.add({
-        life: COIN_TIME, size: 1, x: x + Math.cos(a) * out * 0.35, y, z: z + Math.sin(a) * out * 0.35,
-        vx: Math.cos(a) * out * 1.5, vy: 6.4, vz: Math.sin(a) * out * 1.5, rx: 0, ry: random(0, 3), spin: 13, floor: 0,
-      }, undefined, i * 0.055);
-    }
-  }
-
-  protected move(p: Particle, dt: number): void {
-    p.vy -= 15 * dt;
-    p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-    p.ry += p.spin * dt;
-  }
-  protected sizeOver(t: number): number { return t < 0.12 ? 0.4 + 0.6 * (t / 0.12) : t < 0.8 ? 1 : 1 - ((t - 0.8) / 0.2) ** 2; }
 }

@@ -92,22 +92,34 @@ describe('several iPads', () => {
     expect(seen.every(Boolean)).toBe(true);
   });
 
-  it('each count their own coins, and know how many the others have', () => {
+  it('see the same coins, which go to whoever gets there first', () => {
     const pair = new Group(dice(6)), a = pair.town('a'), b = pair.town('b'), late = pair.town('c');
     pair.enter('a'); pair.enter('b');
+    a.player.place(-9, 14); b.player.place(9, 14);
     pair.run(0.5);
-    const at = (kind: string) => a.objects.findIndex((o) => o.def.kind === kind), popped: [number, boolean][] = [];
-    b.events.on('coins', ({ count, remote }) => popped.push([count, !!remote]));
-    strike(a.objects[at('house')]!, 9);
-    pair.run(0.4);
-    expect(popped[0]).toEqual([5, true]); // seen by both, but only one of them gets the coins
-    strike(b.objects[at('car')]!, 9);
-    pair.run(3);
-    expect(a.purse.mine).toBeGreaterThanOrEqual(5);
-    expect(b.purse.mine).toBeGreaterThanOrEqual(3);
+    const house = a.objects.findIndex((o) => o.def.kind === 'house');
+    a.objects[house]!.hit({ x: a.objects[house]!.spot.x + 0.123456, z: a.objects[house]!.spot.z + 1.654321, dirX: 0, dirZ: -1, power: 9, source: 'fist' });
+    pair.run(1.5);
+    const lying = a.coins.places.map(({ x, z }) => [x, z]);
+    expect(lying.length).toBeGreaterThanOrEqual(5);
+    expect(b.coins.places.map(({ x, z }) => [x, z])).toEqual(lying);
+    expect([a.purse.mine, b.purse.mine]).toEqual([0, 0]);
+
+    // The one who did not smash it takes one of them.
+    b.player.place(lying[0]![0]!, lying[0]![1]!);
+    pair.run(0.5);
+    expect(b.purse.mine).toBeGreaterThan(0);
+    expect(a.coins.places.length).toBe(lying.length - b.purse.mine);
+    expect(a.coins.places.map(({ x, z }) => [x, z])).toEqual(b.coins.places.map(({ x, z }) => [x, z]));
+    const left = a.coins.places[0]!;
+    a.player.place(left.x, left.z);
+    pair.run(0.5);
+    expect(a.purse.mine).toBeGreaterThan(0);
+    expect(a.purse.mine + b.purse.mine + a.coins.places.length).toBe(lying.length);
+
+    // Somebody who comes later is told how many everybody has.
     pair.enter('c');
     pair.run(2);
-    expect(late.purse.mine).toBe(0);
     expect(late.purse.theirs).toEqual({ a: a.purse.mine, b: b.purse.mine });
     expect([a.purse.theirs.b, b.purse.theirs.a]).toEqual([b.purse.mine, a.purse.mine]);
   });

@@ -218,12 +218,6 @@ const sounds = {
     chime(out, 0.07, 1568, 1, 0.43);
     return [out, 0.6];
   },
-  /** A handful of coins, one after the other. */
-  coins() {
-    const out = silence(0.85);
-    [1047, 1319, 1568, 2093].forEach((hz, i) => chime(out, i * 0.07, hz, 0.7 + i * 0.1, i === 3 ? 0.6 : 0.16));
-    return [out, 0.65];
-  },
 };
 
 function wav(samples, peak) {
