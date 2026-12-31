@@ -1,7 +1,9 @@
+import { tuning } from '../config/tuning';
 import type { Emitter, Vec3Like } from '../core/events';
-import type { DestructionContext, Destructible } from '../destruction/destructible';
+import type { DestructionContext, Destructible, Hit } from '../destruction/destructible';
+import { isInside } from '../world/bounds';
 import type { PlayerController } from '../player/controller';
-import type { Friend } from '../player/friend';
+import { jolt, type Friend } from '../player/friend';
 import type { Smash } from '../player/smash';
 import type { Ball } from '../toys/ball';
 import type { Trampolines } from '../toys/trampoline';
@@ -15,6 +17,9 @@ const SEND_EVERY = 66, STILL_EVERY = 1000;
 const SILENT_MS = 4000;
 /** A newcomer is told once more what the town looks like, in case something was on its way to the host the first time. */
 const AGAIN_MS = 1500;
+const SHIELD_MS = tuning.box.shield * 1000;
+/** How far a boxed friend flies, more or less. */
+const HOP_LENGTH = 2.2;
 
 type Report = Extract<Message, { t: 's' }>;
 type Town = Extract<Message, { t: 'w' }>;
@@ -48,11 +53,31 @@ export interface CoopParts {
   onCoins(id: string, coins: number): void;
   /** Somebody else picked up a coin that lies here as well. */
   takeCoin(object: number, round: number, n: number, by: Vec3Like): void;
+  /** This player was boxed and drops up to `most` of his coins, if he has any. Returns where they land. */
+  dropCoins(owner: number, drop: number, most: number): { x: number; z: number }[];
+  /** Somebody else at `from` dropped some. */
+  coinsDropped(owner: number, drop: number, from: Vec3Like, places: { x: number; z: number }[]): void;
   /** Called when this player joins a town where there already are `others`. */
   onJoined(others: number): void;
 }
 
-interface Peer { id: string; since: number; friend: Friend; playout: Playout<Report>; heardAt: number; silent: boolean; tellAgainAt: number }
+/** How much somebody has been boxed lately. All count along, but his own iPad decides. */
+class Tally {
+  private sum = 0;
+  private at = -Infinity;
+
+  /** Returns true if that was enough. */
+  add(strong: boolean, now: number): boolean {
+    this.sum = (now - this.at > tuning.box.forget * 1000 ? 0 : this.sum) + (strong ? 2 : 1);
+    this.at = now;
+    if (this.sum < tuning.box.enough) return false;
+    this.clear();
+    return true;
+  }
+  clear(): void { this.sum = 0; }
+}
+
+interface Peer { id: string; since: number; friend: Friend; playout: Playout<Report>; heardAt: number; silent: boolean; tellAgainAt: number; shieldedUntil: number; boxed: Tally }
 
 /**
  * Keeps up to five towns alike. Each iPad runs its own Buster and everything he hits, at once and without asking.
@@ -72,8 +97,10 @@ export class Coop {
   private sentAt = -Infinity;
   private last = '';
   private readonly lastBalls: string[] = [];
+  private shieldedUntil = -Infinity;
+  private readonly tally = new Tally();
 
-  constructor(private readonly wire: Wire, private readonly world: string, private readonly parts: CoopParts, clock = () => performance.now()) {
+  constructor(private readonly wire: Wire, private readonly world: string, private readonly parts: CoopParts, private readonly clock = () => performance.now()) {
     const { context, objects, balls, events } = parts;
     const index = new Map(objects.map((o, i) => [o, i]));
     context.onHit = (object, { x, z, dirX, dirZ, source }) =>
@@ -98,6 +125,8 @@ export class Coop {
   get together(): boolean { return this.peers.size > 0; }
   /** Decides what is rebuilt and when. Alone, that is always this iPad. */
   get leads(): boolean { for (const p of this.peers.values()) if (p.since < this.me && !p.silent) return false; return true; }
+  /** Seconds left during which nobody can box this player. */
+  get shield(): number { return Math.max(0, this.shieldedUntil - this.clock()) / 1000; }
   /** Those who can be seen, for everything that has to keep clear of them. */
   get friends(): readonly Friend[] { return this.present; }
 
@@ -109,6 +138,7 @@ export class Coop {
       peer.silent = now - peer.heardAt >= SILENT_MS;
       if (peer.tellAgainAt < now) { peer.tellAgainAt = Infinity; if (this.leads) this.describe(peer, 1); }
       const shown = this.agreed ? peer.playout.play(now, (r) => this.reached(peer, r)) : null;
+      peer.friend.shield = Math.max(0, peer.shieldedUntil - now) / 1000;
       if (peer.silent) peer.friend.leave();
       else if (shown) peer.friend.show(shown.a, shown.b, shown.k, (shown.b.c - shown.a.c) / 1000, shown.beyond);
     }
@@ -163,7 +193,10 @@ export class Coop {
       const friend = spare.pop() ?? this.parts.newFriend();
       friend.setLook(look!);
       friend.onStep = () => this.parts.footfall('step', friend.position, 0, true);
-      this.peers.set(name, { id: name, since, friend, playout: new Playout(), heardAt: now, silent: false, tellAgainAt: Infinity });
+      const peer: Peer = { id: name, since, friend, playout: new Playout(), heardAt: now, silent: false, tellAgainAt: Infinity, shieldedUntil: -Infinity, boxed: new Tally() };
+      friend.onBoxed = (hit) => this.box(peer, hit);
+      friend.onTouchdown = (at, speed) => this.parts.footfall('land', at, speed, true);
+      this.peers.set(name, peer);
     }
     if (entered) {
       this.happened = [];
@@ -179,6 +212,49 @@ export class Coop {
       this.describe(peer, 0);
       peer.tellAgainAt = now + AGAIN_MS;
     }
+  }
+
+  /**
+   * This player's fist reached somebody. It is seen and heard here at once, also the hop if that should be enough, but
+   * only his own iPad knows for sure how many others have boxed him, and what he has got to drop.
+   */
+  private box(peer: Peer, { dirX, dirZ, power }: Hit): void {
+    const strong = power > 1, final = peer.boxed.add(strong, this.clock());
+    this.tell(['box', peer.since, short(dirX), short(dirZ), strong ? 1 : 0]);
+    peer.friend.flinch(dirX, dirZ, jolt(strong, final));
+    if (final) this.protect(peer);
+    if (final) peer.friend.knock(dirX, dirZ, this.roomFor(peer.friend.position, dirX, dirZ), strong ? tuning.smash.bigHitStop : tuning.smash.hitStop);
+    this.parts.events.emit('box', { ...peer.friend.position, dirX, dirZ, strong, final });
+  }
+
+  /** How far he can fly before he bumps into something. */
+  private roomFor({ x, z }: Vec3Like, dirX: number, dirZ: number): number {
+    const { radius } = tuning.player, solid = this.parts.objects.filter((o) => o.canBeHit && !o.isFragile && Math.hypot(o.spot.x - x, o.spot.z - z) < o.radius + radius + HOP_LENGTH);
+    for (let d = 0.2; d < HOP_LENGTH; d += 0.2) {
+      const px = x + dirX * d, pz = z + dirZ * d;
+      if (!isInside(px, pz, radius) || solid.some((o) => o.nearestPoint(px, pz).distance < radius)) return d - 0.2;
+    }
+    return HOP_LENGTH;
+  }
+
+  private protect(peer: Peer): void {
+    peer.boxed.clear();
+    peer.shieldedUntil = this.clock() + SHIELD_MS;
+    peer.friend.shield = tuning.box.shield;
+  }
+
+  /** Somebody boxed this player. When it is enough: a hop, and a coin or a few on the ground for whoever wants them. */
+  private boxed(dirX: number, dirZ: number, strong: boolean): void {
+    const { player, events, dropCoins } = this.parts;
+    if (this.shield > 0 || player.isRescued) return;
+    const final = this.tally.add(strong, this.clock());
+    events.emit('box', { ...player.position, dirX, dirZ, strong, final, remote: true, me: true });
+    if (!final) return;
+    this.shieldedUntil = this.clock() + SHIELD_MS;
+    const drop = Math.floor(Math.random() * 1e9); // as good as never the same twice, not even if the game is started again in between
+    const places = dropCoins(-this.me, drop, strong ? tuning.box.strongCoins : tuning.box.coins);
+    this.tell(['boxed', drop, ...places.flatMap(({ x, z }) => [x, z])]);
+    player.hop(dirX, dirZ);
   }
 
   private describe({ id }: Peer, again: number): void {
@@ -209,7 +285,8 @@ export class Coop {
   }
 
   /** Its time has come: does here what was done there. */
-  private reached({ id, friend }: Peer, { p, n = 0, b = [], e = [] }: Report): void {
+  private reached(peer: Peer, { p, n = 0, b = [], e = [] }: Report): void {
+    const { id, friend } = peer;
     this.parts.onCoins(id, n);
     const { objects, balls, trampolines, events, footfall } = this.parts, at = { x: p[0], y: p[1], z: p[2] };
     for (const [i, turn, holder, ...rest] of b) {
@@ -223,10 +300,27 @@ export class Coop {
       case 'swing': events.emit('swing', { ...at, kind: ATTACKS[h[1]] ?? 'punch', remote: true }); break;
       case 'slam': events.emit('slam', { ...at, y: 0, remote: true }); break;
       case 'jump': footfall('jump', at, 0, true); break;
-      case 'land': friend.land(h[1]); footfall('land', at, h[1], true); break;
+      case 'land': if (friend.land(h[1])) footfall('land', at, h[1], true); break;
       case 'bounce': trampolines.spring(h[1], h[2]); events.emit('bounce', { x: h[1], y: 0.3, z: h[2], strength: h[3], remote: true }); break;
       case 'ball': if (balls[h[1]]?.mine === false) balls[h[1]]!.thump(h[2]); break;
       case 'coin': this.parts.takeCoin(h[1], h[2], h[3], friend.position); break;
+      case 'box': {
+        const [, whom, dirX, dirZ, strong] = h;
+        if (whom === this.me) { this.boxed(dirX, dirZ, strong === 1); break; }
+        for (const other of this.peers.values()) if (other.since === whom) {
+          const hard = strong === 1, final = other.boxed.add(hard, this.clock());
+          other.friend.flinch(dirX, dirZ, jolt(hard, final));
+          events.emit('box', { ...other.friend.position, dirX, dirZ, strong: hard, final, remote: true });
+        }
+        break;
+      }
+      case 'boxed': {
+        const [, drop, ...places] = h;
+        this.protect(peer);
+        friend.confirm();
+        this.parts.coinsDropped(-peer.since, drop, at, Array.from({ length: places.length >> 1 }, (_, i) => ({ x: places[2 * i]!, z: places[2 * i + 1]! })));
+        break;
+      }
     }
   }
 

@@ -83,4 +83,7 @@
 .purse .count { font-size: 52px; -webkit-text-stroke-width: 10px; }
 /* Hops every time it grows. */
 .purse.earned > * { animation: earned 260ms ease-out; }
+/* Shakes its head when some were dropped. */
+.purse.dropped > * { animation: dropped 320ms ease-out; }
+@keyframes dropped { 20% { transform: translateX(-7px) rotate(-7deg); } 50% { transform: translateX(6px) rotate(6deg); } 78% { transform: translateX(-3px) rotate(-3deg); } }
 @keyframes earned { 35% { transform: translateY(-9px) scale(1.18); } }

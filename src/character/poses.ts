@@ -121,6 +121,16 @@ export const slamLand: Pose = {
   footR: { at: [-0.68, 0, -0.08], yaw: -0.55 },
 };
 
+/** Somebody boxed him: bent around the blow, arms and feet left behind. */
+export const struck: Pose = {
+  hips: { at: [0, 0.9, -0.12], rotate: [-0.22, 0, 0] },
+  chest: { at: [0, 1.06, -0.2], rotate: [0.3, 0, 0] },
+  head: [-0.34, 0, 0],
+  ...bothArms({ upper: [0.82, 0.12, 0.62], fore: [0.5, 0.42, 0.8], upperFront: [0, 1, 0.2], foreFront: [0.2, 1, -0.2] }),
+  footL: { at: [0.56, 0.16, 0.42], yaw: 0.5 },
+  footR: { at: [-0.56, 0.06, 0.3], yaw: -0.5 },
+};
+
 /** Knees bent and arms out: soaks up a heavy landing. */
 export const crouch: Pose = {
   hips: { at: [0, 0.66, -0.06], rotate: [0.25, 0, 0] },

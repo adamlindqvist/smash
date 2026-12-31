@@ -7,7 +7,7 @@ import { isInside } from '../world/bounds';
 
 const t = tuning.player, STEP = tuning.physics.step;
 const FEET = t.halfHeight + t.radius, SKIN = 0.02;
-const JUMP_SPEED = Math.sqrt(2 * t.riseGravity * t.jumpHeight);
+const { box } = tuning, JUMP_SPEED = Math.sqrt(2 * t.riseGravity * t.jumpHeight), HOP_SPEED = Math.sqrt(2 * t.riseGravity * box.hopHeight);
 
 // "Up" on the stick is always up the screen.
 const { yaw } = tuning.camera;
@@ -22,7 +22,7 @@ export interface PlayerView { x: number; y: number; z: number; heading: number }
 
 /**
  * Runs, jumps and slides along obstacles. Buster is moved by code and only asks the physics engine
- * what is in the way, so nothing can knock him over.
+ * what is in the way, so nothing can knock him over. A friend who boxes him only makes him hop.
  */
 export class PlayerController {
   /** Feet position. */
@@ -42,6 +42,8 @@ export class PlayerController {
   private sinceGrounded = 0;
   private sinceJumpPressed = Infinity;
   private heldFor = 0;
+  /** Seconds left of hopping away from somebody's fist. */
+  private hopping = 0;
   private rescue: { from: PlayerView; to: { x: number; z: number }; time: number } | null = null;
 
   constructor(private readonly world: RAPIER_NS.World) {
@@ -61,7 +63,7 @@ export class PlayerController {
     this.position.y = 0;
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
     this.heading = 0.4;
-    this.heldFor = 0;
+    this.heldFor = this.hopping = 0;
     this.rescue = null;
     this.syncBody(true);
     this.remember();
@@ -70,6 +72,7 @@ export class PlayerController {
   /** Moves him to an open spot without passing what is in between. */
   place(x: number, z: number): void {
     this.position.x = x; this.position.y = 0; this.position.z = z;
+    this.hopping = 0;
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
     this.syncBody(true);
     this.remember();
@@ -80,6 +83,14 @@ export class PlayerController {
     this.velocity.y = speed;
     this.grounded = false;
     this.sinceGrounded = this.sinceJumpPressed = Infinity;
+  }
+
+  /** Somebody boxed him: a little hop the way the fist went. */
+  hop(dirX: number, dirZ: number): void {
+    this.launch(Math.max(this.velocity.y, HOP_SPEED));
+    this.velocity.x = dirX * box.hopSpeed;
+    this.velocity.z = dirZ * box.hopSpeed;
+    this.hopping = box.hopTime;
   }
 
   get speed(): number { return Math.hypot(this.velocity.x, this.velocity.z); }
@@ -94,7 +105,8 @@ export class PlayerController {
     const wantZ = SCREEN_RIGHT.z * input.move.x + SCREEN_UP.z * input.move.y;
     const steering = Math.hypot(wantX, wantZ) > 0.01;
     const top = t.maxSpeed * drive.speedScale;
-    if (drive.velocity) {
+    if (this.hopping > 0) this.hopping -= STEP;
+    else if (drive.velocity) {
       this.velocity.x = drive.velocity.x;
       this.velocity.z = drive.velocity.z;
     } else this.accelerate(wantX * top, wantZ * top, steering);
@@ -112,7 +124,7 @@ export class PlayerController {
         this.landingSpeed = falling;
         this.onLand?.(falling);
       }
-      this.velocity.y = 0;
+      this.velocity.y = this.hopping = 0;
       this.sinceGrounded = 0;
     } else this.sinceGrounded += STEP;
     this.grounded = landed;

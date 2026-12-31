@@ -21,6 +21,8 @@ export interface GameEvents {
   };
   /** Somebody picked up a coin. */
   coin: Whose & Vec3Like;
+  /** Somebody boxed somebody, who is here. `strong` for more than an ordinary punch, `final` when he has had enough and hops, `me` when it was this player who got it. */
+  box: Whose & Vec3Like & { dirX: number; dirZ: number; strong: boolean; final: boolean; me?: boolean };
   /** That coin has leapt up over the head of whoever took it, and glitters there. */
   glitter: Vec3Like;
   /** Both fists into the ground. */

@@ -31,9 +31,11 @@ const ROOM = tuning.player.radius + 0.1, HEDGE_ROOM = 0.38 + ROOM, PAD_ROOM = tu
 const IN_VIEW = 17;
 /** Never from higher up than this, or they would leave the picture. */
 const HIGHEST = 2;
+/** The height of his pockets, more or less. */
+const POCKET = 1.2;
 
 interface Coin {
-  /** Which thing it came from, how often that had been rebuilt, and which of its coins this is: the same on every iPad. */
+  /** Which thing it came from, how often that had been rebuilt, and which of its coins this is: the same on every iPad. For those that a player dropped see `spill`. */
   object: number; round: number; n: number;
   fromX: number; fromY: number; fromZ: number;
   x: number; z: number;
@@ -96,14 +98,23 @@ export class LooseCoins {
   /** `object` has just fallen apart from a blow at (x, z). */
   drop(object: Destructible, blow: { x: number; z: number; dirX: number; dirZ: number }): void {
     const id = this.objects.indexOf(object), { round, spot, def } = object, count = worth[def.kind];
-    const spots = this.landings(object, count, { x: even(blow.x), z: even(blow.z), dirX: even(blow.dirX), dirZ: even(blow.dirZ) }, id * 131 + round);
-    spots.forEach(({ x, z }, n) => {
-      const gone = this.early.indexOf(`${id}.${round}.${n}`);
-      if (gone >= 0) { this.early.splice(gone, 1); return; }
-      this.coins.push({ object: id, round, n, fromX: spot.x, fromY: groundHeight(spot.x, spot.z) + Math.min(def.size.y, HIGHEST), fromZ: spot.z, x, z, age: -n * STAGGER, by: null, taken: 0 });
-    });
-    if (this.coins.length > CAPACITY) this.coins.splice(0, this.coins.length - CAPACITY);
+    // Scattered on the side that the blow came from, where whoever dealt it can see them.
+    const spots = this.landings(count, { x: even(blow.x), z: even(blow.z) }, Math.atan2(-even(blow.dirZ), -even(blow.dirX)), 3.8, spot, id * 131 + round);
+    this.pop(id, round, { x: spot.x, y: Math.min(def.size.y, HIGHEST), z: spot.z }, spots);
   }
+
+  /**
+   * This player drops up to `count` coins, all around him. Only this iPad works out where they land, so the others have to be told.
+   * `owner` is below zero, so that they are not taken for coins out of a thing, and `drop` is different every time.
+   */
+  spill(owner: number, drop: number, { x, y, z }: Vec3Like, count: number): { x: number; z: number }[] {
+    const spots = this.landings(count, { x, z }, 0, TAU, { x, z }, drop).map((s) => ({ x: even(s.x), z: even(s.z) }));
+    this.pop(owner, drop, { x, y: y + POCKET, z }, spots);
+    return spots;
+  }
+
+  /** Somebody else dropped his, and they landed there. */
+  spilled(owner: number, drop: number, { x, y, z }: Vec3Like, spots: readonly { x: number; z: number }[]): void { this.pop(owner, drop, { x, y: y + POCKET, z }, spots); }
 
   /** Somebody else picked one up. */
   take(object: number, round: number, n: number, by: Vec3Like): void {
@@ -158,25 +169,35 @@ export class LooseCoins {
   clear(): void { this.coins = []; this.early = []; }
   warm(visible: boolean): void { this.mesh.count = visible ? 1 : 0; this.mesh.visible = visible; }
 
+  /** They jump out at `from`, which is as high above the ground as its `y`. */
+  private pop(object: number, round: number, from: Vec3Like, spots: readonly { x: number; z: number }[]): void {
+    spots.forEach(({ x, z }, n) => {
+      const gone = this.early.indexOf(`${object}.${round}.${n}`);
+      if (gone >= 0) { this.early.splice(gone, 1); return; }
+      this.coins.push({ object, round, n, fromX: from.x, fromY: groundHeight(from.x, from.z) + from.y, fromZ: from.z, x, z, age: -n * STAGGER, by: null, taken: 0 });
+    });
+    if (this.coins.length > CAPACITY) this.coins.splice(0, this.coins.length - CAPACITY);
+  }
+
   private grab(coin: Coin, by: Vec3Like, remote: boolean): void {
     coin.by = by;
     this.events.emit('coin', { x: coin.x, y: surfaceHeight(coin.x, coin.z) + 0.55, z: coin.z, remote });
   }
 
-  /** Scattered on the side that the blow came from, where whoever dealt it can see them, but not right at his feet. */
-  private landings(object: Destructible, count: number, { x, z, dirX, dirZ }: { x: number; z: number; dirX: number; dirZ: number }, seed: number): { x: number; z: number }[] {
-    const found: { x: number; z: number }[] = [], back = Math.atan2(-dirZ, -dirX);
+  /** Around (x, z) but not right at it, within an angle of `width` whose middle is `towards`, and where one can get to from `near`. */
+  private landings(count: number, { x, z }: { x: number; z: number }, towards: number, width: number, near: { x: number; z: number }, seed: number): { x: number; z: number }[] {
+    const found: { x: number; z: number }[] = [];
     let dice = (seed * 7919 + 17) % 2147483647;
     const random = () => (dice = (dice * 16807) % 2147483647) / 2147483647;
     const apart = (px: number, pz: number, room: number) => found.every((f) => Math.hypot(f.x - px, f.z - pz) > room);
     for (let tries = 0; tries < 60 && found.length < count; tries++) {
-      const a = back + (random() - 0.5) * 3.8, d = 1.4 + random() * 2.8, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
-      if (apart(px, pz, 0.8) && this.canLie(px, pz, object.spot)) found.push({ x: px, z: pz });
+      const a = towards + (random() - 0.5) * width, d = 1.4 + random() * 2.8, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      if (apart(px, pz, 0.8) && this.canLie(px, pz, near)) found.push({ x: px, z: pz });
     }
     // Hemmed in: the nearest places there are.
     for (let d = 0.5; d < 12 && found.length < count; d += 0.5) for (let i = 0; i < 16 && found.length < count; i++) {
-      const a = back + (i / 16) * TAU, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
-      if (apart(px, pz, 0.45) && this.canLie(px, pz, object.spot)) found.push({ x: px, z: pz });
+      const a = towards + (i / 16) * TAU, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+      if (apart(px, pz, 0.45) && this.canLie(px, pz, near)) found.push({ x: px, z: pz });
     }
     return found;
   }

@@ -31,6 +31,10 @@ describe('several iPads', () => {
     expect(same()).toBe(true);
     for (const t of towns) expect(t.coop.friends.length).toBe(4);
     expect(towns.filter((t) => t.coop.leads).map((t) => t.id)).toEqual(['b']);
+    // A ball that is still rolling is a little behind on the other iPads.
+    const rolling = () => towns.some((t) => t.balls.some((b) => b.mine && Math.hypot(b.velocity.x, b.velocity.z) > 0.5));
+    for (let i = 0; i < 50 && rolling(); i++) group.run(0.1);
+    group.run(0.3);
     towns[0]!.balls.forEach((_, i) => {
       expect(towns.filter((t) => t.balls[i]!.mine).length).toBe(1);
       for (const t of towns) expect(t.balls[i]!.position.distanceTo(towns[0]!.balls[i]!.position)).toBeLessThan(0.3);

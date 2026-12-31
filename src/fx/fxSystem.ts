@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { cameraOffset } from '../camera/cameraOffset';
+import { palette as c } from '../config/palette';
 import type { Emitter } from '../core/events';
 import type { ObjectKind } from '../destruction/types';
 import type { FragmentPool } from '../destruction/fragments';
@@ -13,6 +14,8 @@ import { Trails } from './trails';
 /** What sheds leaves, and what is tall enough for a big effect although it stands on a small foot. */
 const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush', 'palm']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp', 'palm', 'parasol']);
 
+/** What flies off a boxed Buster. Not his own colours: nothing of him breaks. */
+const CONFETTI = [c.coin, c.white, c.coinLight, c.blue, c.carRed];
 const TAU = Math.PI * 2, TRAIL_TIME = 0.42, DROPS_PER_SECOND = 75;
 
 /** Turns game events into things to look at. Runs in real time, so it carries on through hit stop. */
@@ -65,6 +68,15 @@ export class FxSystem {
       }
     });
     events.on('glitter', ({ x, y, z }) => this.glints.sparkle(x, y, z));
+    events.on('box', ({ x, y, z, dirX, dirZ, strong, final }) => {
+      const floor = surfaceHeight(x, z), size = (final ? 1 : 0.7) * (strong ? 1.25 : 1), puffs = final ? 6 : 3;
+      this.mirrored = !this.mirrored;
+      this.bursts.show(x - dirX * 0.5, floor + y + 1.45, z - dirZ * 0.5, Math.min(1.2, 1.15 * size), this.mirrored);
+      this.rings.show(x, floor + 0.05, z, 3.2 * size, final ? 0.5 : 0.35);
+      this.debris.throw(final ? (strong ? 18 : 11) : 4, x, floor + y + 1.3, z, dirX, dirZ, final ? 0.9 : 0.7, floor, CONFETTI);
+      if (final) this.glints.sparkle(x, floor + y + 2.6, z, strong ? 14 : 9);
+      for (let i = 0; i < puffs; i++) { const a = (i / puffs) * TAU; this.dust.puff(x + Math.cos(a) * 0.6, floor, z + Math.sin(a) * 0.6, 0.2 * size, Math.cos(a) * 5, Math.sin(a) * 5); }
+    });
     events.on('slam', ({ x, z }) => {
       const floor = surfaceHeight(x, z);
       this.bursts.show(x, floor + 0.35, z, 1.7, false);

@@ -51,6 +51,34 @@ export const tuning = {
     hitStop: 0.05,
     bigHitStop: 0.075,
   },
+  /**
+   * Friends can box each other. It is only for fun: he sways, and when he has had enough he hops, and drops a coin or
+   * a few that anybody may pick up.
+   */
+  box: {
+    /** How far to either side of straight ahead a friend may be. Whoever smashes a house side by side should not box each other by accident. */
+    facing: 50 * deg,
+    /** Something nearer than him and no farther than this to either side of him is in the way, and is hit instead. */
+    between: 30 * deg,
+    /** This much is enough for the hop. A punch counts as one and a blow with both fists as two: four single ones, or three in a row. */
+    enough: 4,
+    /** Seconds without being boxed until it starts from the beginning. */
+    forget: 4,
+    /** He may run away before the fist lands, but not farther than this. */
+    escape: 3.6,
+    /** A ground slam only reaches those who stand really close. */
+    slamRadius: 1.5,
+    /** Higher up than this he is out of reach. */
+    height: 1.5,
+    coins: 1,
+    strongCoins: 3,
+    /** Seconds that nobody can box him again. */
+    shield: 3,
+    /** He hops this high and flies away this fast, and cannot steer for this long at most. */
+    hopHeight: 0.7,
+    hopSpeed: 4.5,
+    hopTime: 0.5,
+  },
   /** Run onto it and he flies. Heights in units; an ordinary jump is 1.6. */
   trampoline: { radius: 1.05, height: 3.5, slamHeight: 4.7, dwell: 0.1, dip: 0.2, fading: 0.72 },
   ball: {
