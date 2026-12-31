@@ -24,3 +24,23 @@ export class FixedClock {
     return steps;
   }
 }
+
+/** A frame this many seconds early or late is still taken for one that came on time. */
+const TOLERANCE = 0.004;
+
+/**
+ * Screens are redrawn at even intervals, but browsers say when a frame was begun a few milliseconds early or late, and
+ * Safari in whole milliseconds only. Movement worked out from that trembles, although every frame reaches the screen on
+ * time. This finds the interval the screen really has and gives back whole numbers of it.
+ */
+export class SteadyFrames {
+  private interval = 1 / 60;
+
+  next(measured: number): number {
+    if (measured < 0.002) return measured;
+    const count = Math.round(measured / this.interval), off = measured - count * this.interval;
+    if (count < 1 || count > 4 || Math.abs(off) > Math.min(TOLERANCE, this.interval * 0.35)) return (this.interval = measured); // another rhythm, or a long pause
+    this.interval += (off / count) * 0.05;
+    return count * this.interval;
+  }
+}

@@ -25,7 +25,7 @@ export function App() {
       <Canvas
         shadows={shadows}
         camera={{ fov, near, far }}
-        gl={{ antialias: true, powerPreference: 'high-performance', toneMapping: NeutralToneMapping }}
+        gl={{ antialias: true, alpha: false, powerPreference: 'high-performance', toneMapping: NeutralToneMapping }}
       >
         <Stage input={input} />
       </Canvas>

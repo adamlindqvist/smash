@@ -1,4 +1,4 @@
-export type QualityName = 'minimal' | 'low' | 'medium' | 'high';
+export type QualityName = 'minimal' | 'lower' | 'low' | 'medium' | 'high';
 
 export interface Quality {
   /** Upper bound for device pixel ratio. The single biggest lever on iPad. */
@@ -10,6 +10,7 @@ export interface Quality {
 
 export const qualityLevels: Record<QualityName, Quality> = {
   minimal: { maxDpr: 0.8, shadowMapSize: 1536, clearcoat: false },
+  lower: { maxDpr: 1, shadowMapSize: 1792, clearcoat: false },
   low: { maxDpr: 1.15, shadowMapSize: 2048, clearcoat: false },
   medium: { maxDpr: 1.5, shadowMapSize: 2816, clearcoat: true },
   high: { maxDpr: 2, shadowMapSize: 3584, clearcoat: true },

@@ -22,9 +22,10 @@ export class ShadowCulling {
   matters(x: number, z: number, height: number, radius: number): boolean {
     // A ball around it, swept down along the light until its top reaches the ground.
     const r = Math.hypot(height / 2, radius);
-    return this.frustum.planes.every(({ normal: n, constant }) => {
+    for (const { normal: n, constant } of this.frustum.planes) {
       const near = n.x * x + n.y * (height / 2) + n.z * z + constant;
-      return Math.max(near, near + (n.x * SHIFT.x - n.y + n.z * SHIFT.z) * height) > -r;
-    });
+      if (Math.max(near, near + (n.x * SHIFT.x - n.y + n.z * SHIFT.z) * height) <= -r) return false;
+    }
+    return true;
   }
 }
