@@ -1,0 +1,92 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { cameraOffset } from '../src/camera/cameraOffset';
+import { createBusterGeometry } from '../src/character/busterModel';
+import { qualityLevels } from '../src/config/quality';
+import { tuning } from '../src/config/tuning';
+import { castSimpleShadow, triangleCount } from '../src/render/geometry';
+import { createLighting } from '../src/render/lighting';
+import { planTown } from '../src/world/town';
+
+const { fov, near, far } = tuning.camera;
+
+/** Everything about the real set-up except drawing it. */
+function setUp(aspect: number) {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(fov, aspect, near, far), lighting = createLighting(scene, qualityLevels.medium);
+  const lookFrom = (x: number, y: number, z: number, zoom = 1) => {
+    camera.position.set(x, y, z).addScaledVector(cameraOffset, zoom);
+    camera.lookAt(x, y, z);
+    camera.updateMatrixWorld();
+    lighting.follow(camera);
+    scene.updateMatrixWorld();
+    lighting.sun.shadow.updateMatrices(lighting.sun);
+  };
+  lookFrom(0, tuning.follow.height, 0);
+  lighting.fit(camera);
+  /** Where a point lands in the shadow map; inside means 0-1 on every axis. */
+  const inShadowMap = (p: THREE.Vector3) => p.clone().project(lighting.sun.shadow.camera);
+  return { camera, lighting, lookFrom, inShadowMap };
+}
+
+describe('the shadow area', () => {
+  // iPads, a wide phone, and an iPad with Safari's address bar showing.
+  it.each([4 / 3, 1.44, 1.6, 2.17])('covers everything in the picture at aspect %f, wherever Buster is', (aspect) => {
+    const { camera, lookFrom, inShadowMap } = setUp(aspect), ray = new THREE.Vector3(), p = new THREE.Vector3(), missed: string[] = [];
+    for (const [x, y, z, zoom] of [[0, 0.8, 0, 1], [13.2, 0.8, -13, 1], [-13.2, 0.94, 13, 1], [4, 1.5, -6, 1], [-7, 0.9, 3, 1.1]] as const) {
+      lookFrom(x, y, z, zoom);
+      for (let sx = -1; sx <= 1.001; sx += 0.1) for (let sy = -1; sy <= 1.001; sy += 0.1) for (const height of [0, 0.14, 2, 4]) {
+        ray.set(sx, sy, 0.5).unproject(camera).sub(camera.position).normalize();
+        const distance = (height - camera.position.y) / ray.y;
+        if (distance < 0 || distance > 28) continue; // sky, or far outside the hedges
+        const s = inShadowMap(p.copy(camera.position).addScaledVector(ray, distance));
+        if (Math.max(Math.abs(s.x), Math.abs(s.y), Math.abs(s.z)) > 1) missed.push(`${sx.toFixed(1)},${sy.toFixed(1)} at height ${height}`);
+      }
+    }
+    expect(missed).toEqual([]);
+  });
+
+  it('is no larger than it has to be, so that shadows stay sharp', () => {
+    const { lighting } = setUp(1.44), { left, right, top, bottom } = lighting.sun.shadow.camera;
+    expect((right - left) / qualityLevels.medium.shadowMapSize).toBeLessThan(0.009);
+    expect((top - bottom) / qualityLevels.medium.shadowMapSize).toBeLessThan(0.009);
+  });
+
+  it('moves in whole pixels, so that the edges of shadows do not crawl', () => {
+    const { lookFrom, inShadowMap } = setUp(1.44), size = qualityLevels.medium.shadowMapSize, still = new THREE.Vector3(1, 0, 2);
+    const pixel = () => { const s = inShadowMap(still); return [(s.x * size) / 2, (s.y * size) / 2] as const; };
+    lookFrom(0, 0.8, 0);
+    const [x0, y0] = pixel();
+    for (let i = 1; i < 60; i++) {
+      lookFrom(i * 0.0137, 0.8 + i * 0.003, -i * 0.0091);
+      const [x, y] = pixel();
+      expect(Math.abs(x - x0 - Math.round(x - x0))).toBeLessThan(0.02);
+      expect(Math.abs(y - y0 - Math.round(y - y0))).toBeLessThan(0.02);
+    }
+  });
+});
+
+describe('simple shadow shapes', () => {
+  const shapes = [['buster', createBusterGeometry()] as const, ...new Map(planTown().objects.map((o) => [o.def.kind, o.def.whole])).entries()];
+
+  it.each(shapes)('%s: cheap, and inside the real shape', (_, geometry) => {
+    const { start, count } = geometry.userData.shadowRange as { start: number; count: number };
+    expect(count).toBeGreaterThan(0);
+    expect(count / 3).toBeLessThan(triangleCount(geometry) * 0.35);
+    const box = (from: number, to: number) => {
+      const b = new THREE.Box3(), p = new THREE.Vector3();
+      for (let i = from; i < to; i++) b.expandByPoint(p.fromBufferAttribute(geometry.attributes.position!, geometry.index!.getX(i)));
+      return b;
+    };
+    const real = box(0, start), shadow = box(start, start + count);
+    expect(real.expandByScalar(0.03).containsBox(shadow)).toBe(true);
+    expect(shadow.getSize(new THREE.Vector3()).y).toBeGreaterThan(real.getSize(new THREE.Vector3()).y * 0.85);
+  });
+
+  it('are used for the shadow only', () => {
+    const geometry = shapes[1]![1], mesh = castSimpleShadow(new THREE.Mesh(geometry)), usual = { ...geometry.drawRange }, none = null as never, object = mesh as never;
+    mesh.onBeforeShadow(none, object, none, none, geometry, none, none);
+    expect(geometry.drawRange).toEqual(geometry.userData.shadowRange);
+    mesh.onAfterShadow(none, object, none, none, geometry, none, none);
+    expect(geometry.drawRange).toEqual(usual);
+  });
+});

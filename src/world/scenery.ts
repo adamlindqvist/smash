@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { palette as c } from '../config/palette';
-import { cylinder, lathe, roundedBox, Sculpt, slab, sphere } from '../render/geometry';
+import { castSimpleShadow, cylinder, lathe, roundedBox, Sculpt, slab, sphere } from '../render/geometry';
 import type { Materials } from '../render/materials';
 import { alongLoop, HALF_SIZE, HEDGE_LINE, KERB_WIDTH, LAWN_HEIGHT, loop, roadDistance } from './layout';
 import { STUD_SPACING, StudField, type Stud } from './studs';
@@ -135,7 +135,7 @@ export function createScenery(materials: Materials, plan: SceneryPlan): { group:
   const add = (s: Sculpt, castShadow: boolean) => {
     const mesh = new THREE.Mesh(s.build(), materials.ground);
     mesh.receiveShadow = true;
-    mesh.castShadow = castShadow;
+    if (castShadow) castSimpleShadow(mesh);
     group.add(mesh);
   };
   add(flat, false);

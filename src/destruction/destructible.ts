@@ -4,6 +4,7 @@ import { tuning } from '../config/tuning';
 import { clamp, damp } from '../core/math';
 import type { Emitter, HitSource } from '../core/events';
 import { addSolidBox, collision } from '../physics/world';
+import { castSimpleShadow } from '../render/geometry';
 import type { Materials } from '../render/materials';
 import { groundHeight } from '../world/layout';
 import type { FragmentPool } from './fragments';
@@ -70,7 +71,7 @@ export class Destructible {
 
   constructor(private readonly context: DestructionContext, readonly def: DestructibleDef, private readonly spots: readonly Spot[]) {
     const { scene, world, materials } = context;
-    const solid = (g: THREE.BufferGeometry) => { const m = new THREE.Mesh(g, materials.plastic); m.castShadow = m.receiveShadow = true; return m; };
+    const solid = (g: THREE.BufferGeometry) => { const m = castSimpleShadow(new THREE.Mesh(g, materials.plastic)); m.receiveShadow = true; return m; };
     this.solidMesh = solid(def.whole);
     this.whole.add(this.solidMesh);
     if (def.glass) this.whole.add(new THREE.Mesh(def.glass.geometry, materials.glass));
@@ -95,6 +96,11 @@ export class Destructible {
 
   get canBeHit(): boolean { return this.state === 'whole' || this.state === 'damaged'; }
   get isFragile(): boolean { return this.def.fragile ?? false; }
+  /** How much of it stands on the ground, 0-1: grows while it is being rebuilt. */
+  get grounded(): number {
+    if (this.state === 'gone') return this.def.remains ? 1 : 0;
+    return this.state === 'rebuilding' ? clamp(1 - this.timer / this.def.rebuildTime, 0, 1) : 1;
+  }
   get isWhole(): boolean { return this.state === 'whole'; }
 
   /** Point on its outline nearest to (x, z), and how far away that is. */

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { palette as c } from '../config/palette';
-import { cylinder, decal, ellipse, lathe, lock, roundedBox, Sculpt, slab, sphere, taperedBox } from '../render/geometry';
+import { castSimpleShadow, cylinder, decal, ellipse, lathe, lock, roundedBox, Sculpt, slab, sphere, taperedBox } from '../render/geometry';
 import { applyPose, rest } from './poses';
 import { boneIndex, createRig, restPosition, type BoneName, type Rig } from './rig';
 
@@ -145,7 +145,7 @@ export function createBuster(material: THREE.Material): Buster {
   mesh.add(rig.root);
   mesh.bind(skeleton);
   mesh.scale.setScalar(BUSTER_SCALE);
-  mesh.castShadow = mesh.receiveShadow = true;
+  castSimpleShadow(mesh).receiveShadow = true;
   mesh.frustumCulled = false; // always on screen, and the rest-pose bounds do not fit every pose
   applyPose(rig, rest);
   return { mesh, rig };

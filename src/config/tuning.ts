@@ -5,7 +5,7 @@ export const tuning = {
   /** Recovered from the perspective lines of reference/0-malbild.png. */
   camera: { pitch: 35 * deg, yaw: -26.5 * deg, fov: 40, distance: 10.8, near: 1, far: 90 },
   /** Direction towards the sun. */
-  sun: { direction: [1.3, 1.95, 1.45] as const, shadowRadius: 9.5 },
+  sun: { direction: [1.3, 1.95, 1.45] as const },
   physics: { step: 1 / 60, maxStepsPerFrame: 3, gravity: 30 },
   player: {
     start: [-4.2, -7.4] as const,

@@ -12,6 +12,7 @@ import { Destructible, type DestructionContext } from './destruction/destructibl
 import { FragmentPool } from './destruction/fragments';
 import { LooseBricks } from './destruction/looseBricks';
 import type { ObjectKind } from './destruction/types';
+import { ContactShadows } from './fx/contactShadows';
 import { DRAW_ORDER } from './fx/drawOrder';
 import { FxSystem } from './fx/fxSystem';
 import type { InputState } from './input/inputState';
@@ -53,6 +54,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   const buster = createBuster(materials.plastic), animator = new Animator(buster.rig);
   buster.mesh.renderOrder = DRAW_ORDER.buster;
   scene.add(buster.mesh);
+  const contact = new ContactShadows(scene, objects);
   const fx = new FxSystem(scene, materials, events), seeThrough = new SeeThrough(objects, materials);
   const detachAudio = attachAudio(events, player.position), detachKeyboard = attachKeyboard(input);
 
@@ -149,6 +151,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       player.landingSpeed = 0;
       animator.update(motion, played);
 
+      contact.update(view);
       fx.update(dt, played > 0, fragments);
       camera.update(view, player.velocity, played);
       camera.apply(threeCamera, dt);

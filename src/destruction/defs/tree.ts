@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { palette as c } from '../../config/palette';
-import { cylinder, extrude, roundedBox, type Sculpt } from '../../render/geometry';
+import { cylinder, extrude, layFlat, roundedBox, type Sculpt } from '../../render/geometry';
 import { assemble, type PartSpec } from '../assemble';
 import type { DestructibleDef } from '../types';
 
@@ -10,7 +10,7 @@ const LAYERS = [[1.0, 1.5, 0.42, 0.2], [0.78, 1.93, 0.45, 0.9], [0.56, 2.38, 0.4
 function halfDisc(r: number, thickness: number): THREE.BufferGeometry {
   const inset = 0.045, s = new THREE.Shape();
   s.moveTo(-r + inset, inset).lineTo(r - inset, inset).absarc(0, 0, r - inset, 0.05, Math.PI - 0.05, false).closePath();
-  return extrude(s, thickness, inset, 9).rotateX(-Math.PI / 2);
+  return layFlat(extrude(s, thickness, inset, 16));
 }
 
 function leaves(s: Sculpt, layer: number, half: number): void {
@@ -19,7 +19,7 @@ function leaves(s: Sculpt, layer: number, half: number): void {
     s.put(halfDisc(r, thickness), c.leaf);
     for (let i = 0; i < count; i++) {
       const a = ((i + 0.5) / count) * Math.PI;
-      s.put(cylinder(0.11, 0.1, 0.03, 8), c.leaf, { at: [Math.cos(a) * ring, thickness / 2 + 0.04, -Math.sin(a) * ring] });
+      s.put(cylinder(0.11, 0.1, 0.03, 10), c.leaf, { at: [Math.cos(a) * ring, thickness / 2 + 0.04, -Math.sin(a) * ring] });
     }
   });
 }
@@ -43,7 +43,7 @@ function parts(): PartSpec[] {
     })),
     {
       name: 'top', at: [0, 2.8, 0],
-      build: (s) => { s.put(cylinder(0.33, 0.4, 0.05, 14), c.leaf, { at: [0, 2.8, 0] }).put(cylinder(0.11, 0.1, 0.03, 8), c.leaf, { at: [0, 3.04, 0] }); },
+      build: (s) => { s.put(cylinder(0.33, 0.4, 0.05, 20), c.leaf, { at: [0, 2.8, 0] }).put(cylinder(0.11, 0.1, 0.03, 10), c.leaf, { at: [0, 3.04, 0] }); },
     },
   ];
 }

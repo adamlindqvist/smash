@@ -41,7 +41,7 @@ function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: 
   const unsubscribe = useSettings.subscribe(applyQuality);
   const bot = new Bot(input), settings = useSettings.getState;
   const adaptive = params.has('quality') || params.has('test') ? null : new AdaptiveQuality(() => settings().quality, (q) => settings().setQuality(q));
-  return { lighting, view, scenery, bot, adaptive, botPlays: params.has('bot'), frame: 0, dispose() { unsubscribe(); view.dispose(); } };
+  return { lighting, view, scenery, bot, adaptive, botPlays: params.has('bot'), aspect: 0, frame: 0, dispose() { unsubscribe(); view.dispose(); } };
 }
 
 export function Stage({ input }: { input: InputState }) {
@@ -65,7 +65,11 @@ export function Stage({ input }: { input: InputState }) {
     if (stage.frame === 5) document.body.classList.add('ready');
     stage.frame++;
     stage.scenery.studs.update(camera.position);
-    stage.lighting.follow(stage.view.focus);
+    if (camera instanceof THREE.PerspectiveCamera && camera.aspect !== stage.aspect) {
+      stage.aspect = camera.aspect;
+      stage.lighting.fit(camera);
+    }
+    stage.lighting.follow(camera);
   });
   return null;
 }

@@ -3,13 +3,11 @@ import { lathe } from '../render/geometry';
 
 export const STUD_SPACING = 0.34;
 /** Chunks farther from the camera than this use the simple stud; the difference cannot be seen there. */
-const DETAIL_DISTANCE = 11.5;
-/** Beyond this they are smaller than a pixel or two. */
-const HIDE_DISTANCE = 25;
+const DETAIL_DISTANCE = 17;
 
 /** Open-bottomed stud whose base is darker: a baked contact shadow, so studs need no real one. */
 function studGeometry(detailed: boolean): THREE.BufferGeometry {
-  const g = detailed ? lathe([[0.112, 0], [0.108, 0.078], [0.084, 0.1], [0, 0.1]], 10) : lathe([[0.112, 0], [0.1, 0.1], [0, 0.1]], 6);
+  const g = detailed ? lathe([[0.112, 0], [0.108, 0.078], [0.084, 0.1], [0, 0.1]], 10) : lathe([[0.112, 0], [0.1, 0.092], [0, 0.1]], 8);
   const p = g.attributes.position!, color = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) color.fill(p.getY(i) < 0.01 ? 0.5 : 1, i * 3, i * 3 + 3);
   g.setAttribute('color', new THREE.BufferAttribute(color, 3));
@@ -49,9 +47,8 @@ export class StudField {
 
   update(camera: THREE.Vector3): void {
     for (const { centre, near, far } of this.chunks) {
-      const d = centre.distanceToSquared(camera);
-      near.visible = d < DETAIL_DISTANCE ** 2;
-      far.visible = !near.visible && d < HIDE_DISTANCE ** 2;
+      near.visible = centre.distanceToSquared(camera) < DETAIL_DISTANCE ** 2;
+      far.visible = !near.visible;
     }
   }
 }

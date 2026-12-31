@@ -89,7 +89,6 @@ export class Debris extends Swarm {
     // As plain as can be: it is tiny, gone in a second, and there may be a hundred of them.
     s.put(new THREE.BoxGeometry(0.2, 0.14, 0.2), 0xffffff).put(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 6), 0xffffff, { at: [0, 0.09, 0] });
     super(scene, s.build(), material, 110);
-    this.mesh.castShadow = true;
   }
 
   throw(count: number, x: number, y: number, z: number, dirX: number, dirZ: number, power: number, floor: number, colors: readonly number[]): void {

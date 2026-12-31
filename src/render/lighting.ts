@@ -34,37 +34,90 @@ export function createEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture 
   return texture;
 }
 
-export interface Lighting { sun: THREE.DirectionalLight; follow(target: THREE.Vector3): void; setQuality(q: Quality): void }
+/** Tallest thing that throws a shadow, and how far away shadows still matter. */
+const TALLEST = 4.6, FARTHEST = 30;
+/** Extra room around the picture for soft edges and rounding. */
+const MARGIN = 0.4;
+
+export interface ShadowArea { right: THREE.Vector3; up: THREE.Vector3; left: number; width: number; bottom: number; height: number; nearest: number; depth: number }
+
+/**
+ * The smallest rectangle, seen from the sun, that holds everything the camera can see. The camera never
+ * turns, so relative to the camera it is always the same rectangle: it can be worked out once and carried along.
+ */
+export function fitShadowArea(camera: THREE.PerspectiveCamera, sun: THREE.Vector3, eyeHeights: readonly number[]): ShadowArea {
+  const points: THREE.Vector3[] = [], ray = new THREE.Vector3();
+  camera.updateMatrixWorld();
+  // Not just the corners: because far rays are cut off, the middle of the top edge can reach farther north.
+  for (const eye of eyeHeights) for (const x of [-1, -0.6, -0.3, 0, 0.3, 0.6, 1]) for (const y of [-1, 1]) {
+    ray.set(x, y, 0.5).unproject(camera).sub(camera.position).normalize();
+    for (const level of [0, TALLEST]) points.push(ray.clone().multiplyScalar(Math.min((eye - level) / Math.max(-ray.y, 1e-3), FARTHEST)));
+  }
+  const side = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), sun).normalize(), over = new THREE.Vector3().crossVectors(sun, side);
+  const range = (axis: THREE.Vector3) => { const d = points.map((p) => p.dot(axis)); return [Math.min(...d), Math.max(...d)] as const; };
+  let best: ShadowArea | null = null;
+  for (let a = 0; a < Math.PI / 2; a += Math.PI / 60) {
+    const right = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(over, Math.sin(a)), up = new THREE.Vector3().crossVectors(sun, right);
+    const [left, r] = range(right), [bottom, t] = range(up), [far, near] = range(sun);
+    const area = { right, up, left: left - MARGIN, width: r - left + 2 * MARGIN, bottom: bottom - MARGIN, height: t - bottom + 2 * MARGIN, nearest: near, depth: near - far };
+    if (!best || area.width * area.height < best.width * best.height) best = area;
+  }
+  return best!;
+}
+
+export interface Lighting {
+  sun: THREE.DirectionalLight;
+  /** Call when the shape of the picture changes. */
+  fit(camera: THREE.PerspectiveCamera): void;
+  follow(camera: THREE.Camera): void;
+  setQuality(q: Quality): void;
+}
 
 export function createLighting(scene: THREE.Scene, quality: Quality): Lighting {
-  const sun = new THREE.DirectionalLight(0xfff1da, 2.9), radius = tuning.sun.shadowRadius;
+  const sun = new THREE.DirectionalLight(0xfff1da, 2.9), { shadow } = sun;
   sun.castShadow = true;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.025;
-  sun.shadow.radius = 3;
-  sun.shadow.mapSize.setScalar(quality.shadowMapSize);
-  Object.assign(sun.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: 1, far: 45 });
-  scene.add(sun, sun.target, new THREE.HemisphereLight(0xdfeaff, 0xbfc7b0, 0.45));
+  shadow.radius = 2.2;
+  shadow.mapSize.setScalar(quality.shadowMapSize);
+  scene.add(sun, sun.target, new THREE.HemisphereLight(0xdfeaff, 0x9fb58a, 0.5));
 
-  const direction = new THREE.Vector3(...tuning.sun.direction).normalize();
-  const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), direction).normalize();
-  const upward = new THREE.Vector3().crossVectors(direction, right);
-  const snapped = new THREE.Vector3();
+  const direction = new THREE.Vector3(...tuning.sun.direction).normalize(), centre = new THREE.Vector3();
+  /** Room towards the sun for things outside the picture whose shadows fall into it. */
+  const before = TALLEST / direction.y + 2;
+  let area: ShadowArea | null = null;
+
+  const sharpen = () => {
+    if (!area) return;
+    const texel = Math.max(area.width, area.height) / shadow.mapSize.x;
+    shadow.bias = -0.012 / shadow.camera.far;
+    shadow.normalBias = texel * 1.3;
+  };
   return {
     sun,
-    /** Moves the shadow area with the player in whole texels, so shadow edges do not shimmer. */
-    follow(target) {
-      const texel = (radius * 2) / sun.shadow.mapSize.x, snap = (v: number) => Math.round(v / texel) * texel;
-      snapped.copy(direction).multiplyScalar(target.dot(direction));
-      snapped.addScaledVector(right, snap(target.dot(right))).addScaledVector(upward, snap(target.dot(upward)));
-      sun.target.position.copy(snapped);
-      sun.position.copy(snapped).addScaledVector(direction, 24);
+    fit(camera) {
+      area = fitShadowArea(camera, direction, [6.4, 8.6]);
+      const { width, height, depth, up } = area;
+      Object.assign(shadow.camera, { left: -width / 2, right: width / 2, top: height / 2, bottom: -height / 2, near: 0.1, far: depth + before + 1 });
+      shadow.camera.up.copy(up);
+      shadow.camera.updateProjectionMatrix();
+      sharpen();
+    },
+    /** Carries the shadow area along with the camera in whole texels, so that shadow edges stay perfectly still. */
+    follow({ position: eye }) {
+      if (!area) return;
+      const { right, up, left, width, bottom, height, nearest } = area, size = shadow.mapSize.x;
+      const snap = (v: number, texel: number) => Math.round(v / texel) * texel;
+      centre.copy(direction).multiplyScalar(eye.dot(direction) + nearest);
+      centre.addScaledVector(right, snap(eye.dot(right) + left + width / 2, width / size));
+      centre.addScaledVector(up, snap(eye.dot(up) + bottom + height / 2, height / size));
+      sun.position.copy(centre).addScaledVector(direction, before);
+      sun.target.position.copy(centre);
     },
     setQuality(q) {
-      if (sun.shadow.mapSize.x === q.shadowMapSize) return;
-      sun.shadow.mapSize.setScalar(q.shadowMapSize);
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
+      if (shadow.mapSize.x === q.shadowMapSize) return;
+      shadow.mapSize.setScalar(q.shadowMapSize);
+      shadow.map?.dispose();
+      shadow.map = null;
+      sharpen();
     },
   };
 }

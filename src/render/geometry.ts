@@ -9,6 +9,18 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 type Vec3 = readonly [number, number, number];
 
+/** Pieces smaller than this throw no shadow anybody would notice. */
+const TINY = 0.17;
+
+/**
+ * Gives a shape a much simpler stand-in for drawing its shadow, or `null` for none. Shadows only show an
+ * outline, so bevels and studs are wasted on them. Stand-ins are a touch smaller, to stay inside the real thing.
+ */
+function withShadow(geometry: THREE.BufferGeometry, stand: THREE.BufferGeometry | null): THREE.BufferGeometry {
+  geometry.userData = { shadow: stand };
+  return geometry;
+}
+
 /** Welds vertices and rebuilds area-weighted normals, so flat faces stay flat and bevels stay soft. */
 export function weld(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
   geometry.deleteAttribute('normal');
@@ -28,7 +40,8 @@ export function weld(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
 
 export function roundedBox(w: number, h: number, d: number, radius = 0.05, segments = 1): THREE.BufferGeometry {
   const r = Math.min(radius, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
-  return weld(new RoundedBoxGeometry(w, h, d, segments, r));
+  const stand = Math.max(w, h, d) < TINY ? null : new THREE.BoxGeometry(w * 0.98, h * 0.98, d * 0.98);
+  return withShadow(weld(new RoundedBoxGeometry(w, h, d, segments, r)), stand);
 }
 
 /** Rounded box whose bottom has a different footprint than its top. */
@@ -36,24 +49,29 @@ export function taperedBox(
   top: readonly [number, number], bottom: readonly [number, number], h: number, radius: number, segments = 2,
 ): THREE.BufferGeometry {
   const g = roundedBox(top[0], h, top[1], radius, segments);
-  const p = g.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getY(i) / h + 0.5;
-    p.setX(i, p.getX(i) * THREE.MathUtils.lerp(bottom[0] / top[0], 1, t));
-    p.setZ(i, p.getZ(i) * THREE.MathUtils.lerp(bottom[1] / top[1], 1, t));
+  for (const shape of [g, g.userData.shadow as THREE.BufferGeometry]) {
+    const p = shape.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      const t = p.getY(i) / h + 0.5;
+      p.setX(i, p.getX(i) * THREE.MathUtils.lerp(bottom[0] / top[0], 1, t));
+      p.setZ(i, p.getZ(i) * THREE.MathUtils.lerp(bottom[1] / top[1], 1, t));
+    }
   }
   g.computeVertexNormals();
   return g;
 }
 
-export const sphere = (r: number, segments = 20) => weld(new THREE.SphereGeometry(r, segments, Math.round(segments / 2)));
+export const sphere = (r: number, segments = 20) =>
+  withShadow(weld(new THREE.SphereGeometry(r, segments, Math.round(segments / 2))), 2 * r < TINY ? null : weld(new THREE.SphereGeometry(r * 0.98, 9, 5)));
 
 /** Upright cylinder with a small bevel; `bottomRadius` tapers it. */
 export function cylinder(r: number, h: number, bevel = 0.03, segments = 16, bottomRadius = r): THREE.BufferGeometry {
-  return lathe([
+  const g = lathe([
     [0, -h / 2], [bottomRadius - bevel, -h / 2], [bottomRadius, -h / 2 + bevel],
     [r, h / 2 - bevel], [r - bevel, h / 2], [0, h / 2],
   ], segments);
+  const stud = h < TINY && r < TINY, sides = Math.min(segments, r > 0.4 ? 14 : 8);
+  return withShadow(g, stud ? null : new THREE.CylinderGeometry(r * 0.98, bottomRadius * 0.98, h * 0.98, sides));
 }
 
 export const lathe = (profile: readonly (readonly [number, number])[], segments = 20) =>
@@ -66,7 +84,9 @@ export function extrude(shape: THREE.Shape, depth: number, bevel = 0.03, curveSe
     depth: inner, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 1, curveSegments,
   });
   g.translate(0, 0, -inner / 2);
-  return weld(g);
+  const stand = new THREE.ExtrudeGeometry(shape, { depth: depth * 0.96, bevelEnabled: false, curveSegments: 4 });
+  stand.translate(0, 0, -depth * 0.48);
+  return withShadow(weld(g), stand);
 }
 
 /** Flat slab with rounded corners seen from above. */
@@ -77,7 +97,13 @@ export function slab(w: number, d: number, h: number, radius: number, bevel = 0.
   s.lineTo(x, z - r).absarc(x - r, z - r, r, 0, Math.PI / 2, false);
   s.lineTo(-x + r, z).absarc(-x + r, z - r, r, Math.PI / 2, Math.PI, false);
   s.lineTo(-x, -z + r).absarc(-x + r, -z + r, r, Math.PI, Math.PI * 1.5, false);
-  return extrude(s, h, bevel, 5).rotateX(-Math.PI / 2);
+  return layFlat(extrude(s, h, bevel, 5));
+}
+
+/** Turns an extrusion so that it lies on the ground, together with its shadow shape. */
+export function layFlat(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
+  (geometry.userData.shadow as THREE.BufferGeometry | null)?.rotateX(-Math.PI / 2);
+  return geometry.rotateX(-Math.PI / 2);
 }
 
 /** Flat printed decal facing +z. */
@@ -104,7 +130,7 @@ export function lock(points: readonly Vec3[], radius: number, profile: (t: numbe
       p.setXYZ(id, v.x, v.y, v.z);
     }
   }
-  return weld(g);
+  return withShadow(weld(g), rings > 6 ? lock(points, radius * 0.95, profile, 6, 4) : null);
 }
 
 /** Drops the faces that point straight down, to open up a solid shape. */
@@ -144,13 +170,21 @@ const toMatrix = ({ at = [0, 0, 0], rotate = [0, 0, 0], scale = 1, quaternion }:
  */
 export class Sculpt {
   private pieces: { geometry: THREE.BufferGeometry; color: THREE.Color; bone: number }[] = [];
+  private shadows: { geometry: THREE.BufferGeometry; bone: number }[] = [];
   private matrix = new THREE.Matrix4();
   private bone = 0;
 
   put(geometry: THREE.BufferGeometry, color: number, placement: Placement = {}): this {
-    const g = geometry.clone().applyMatrix4(toMatrix(placement).premultiply(this.matrix));
-    if (!g.index) g.setIndex([...Array(g.attributes.position!.count).keys()]);
-    this.pieces.push({ geometry: g, color: new THREE.Color(color), bone: this.bone });
+    const matrix = toMatrix(placement).premultiply(this.matrix);
+    const place = (shape: THREE.BufferGeometry) => {
+      const g = shape.clone().applyMatrix4(matrix);
+      if (!g.index) g.setIndex([...Array(g.attributes.position!.count).keys()]);
+      return g;
+    };
+    this.pieces.push({ geometry: place(geometry), color: new THREE.Color(color), bone: this.bone });
+    const flat = geometry instanceof THREE.PlaneGeometry || geometry instanceof THREE.ShapeGeometry;
+    const stand = 'shadow' in geometry.userData ? (geometry.userData.shadow as THREE.BufferGeometry | null) : flat ? null : geometry;
+    if (stand) this.shadows.push({ geometry: place(stand), bone: this.bone });
     return this;
   }
 
@@ -172,13 +206,15 @@ export class Sculpt {
   }
 
   build({ skinned = false } = {}): THREE.BufferGeometry {
-    const vertices = this.pieces.reduce((n, p) => n + p.geometry.attributes.position!.count, 0);
-    const indices = this.pieces.reduce((n, p) => n + p.geometry.index!.count, 0);
+    // The shadow shapes go last in the same buffers. Normally only the part before them is drawn.
+    const black = new THREE.Color(0), all = [...this.pieces, ...this.shadows.map((s) => ({ ...s, color: black }))];
+    const vertices = all.reduce((n, p) => n + p.geometry.attributes.position!.count, 0);
+    const indices = all.reduce((n, p) => n + p.geometry.index!.count, 0), visible = this.pieces.reduce((n, p) => n + p.geometry.index!.count, 0);
     const position = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3), color = new Float32Array(vertices * 3);
     const skinIndex = new Uint16Array(skinned ? vertices * 4 : 0), skinWeight = new Float32Array(skinned ? vertices * 4 : 0);
     const index = vertices > 65_535 ? new Uint32Array(indices) : new Uint16Array(indices);
     let v = 0, n = 0;
-    for (const { geometry: g, color: c, bone } of this.pieces) {
+    for (const { geometry: g, color: c, bone } of all) {
       const count = g.attributes.position!.count;
       position.set(g.attributes.position!.array as Float32Array, v * 3);
       normal.set(g.attributes.normal!.array as Float32Array, v * 3);
@@ -201,9 +237,33 @@ export class Sculpt {
       out.setAttribute('skinIndex', new THREE.BufferAttribute(skinIndex, 4));
       out.setAttribute('skinWeight', new THREE.BufferAttribute(skinWeight, 4));
     }
+    out.setDrawRange(0, visible);
+    out.userData = { shadowRange: { start: visible, count: indices - visible } satisfies DrawRange };
     this.pieces = [];
+    this.shadows = [];
     return out;
   }
 }
 
-export const triangleCount = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position!.count) / 3;
+interface DrawRange { start: number; count: number }
+
+/** Makes a mesh throw its shadow with the simple shapes stored in its geometry. */
+export function castSimpleShadow<T extends THREE.Mesh>(mesh: T): T {
+  mesh.castShadow = true;
+  let normal: DrawRange | null = null;
+  mesh.onBeforeShadow = (_renderer, _object, _camera, _shadowCamera, geometry) => {
+    const range = geometry.userData.shadowRange as DrawRange | undefined;
+    if (!range) return;
+    normal = { ...geometry.drawRange };
+    geometry.setDrawRange(range.start, range.count);
+  };
+  mesh.onAfterShadow = (_renderer, _object, _camera, _shadowCamera, geometry) => {
+    if (normal) geometry.setDrawRange(normal.start, normal.count);
+    normal = null;
+  };
+  return mesh;
+}
+
+/** Triangles seen on screen, shadow shapes not included. */
+export const triangleCount = (g: THREE.BufferGeometry) =>
+  Math.min(g.index ? g.index.count : g.attributes.position!.count, g.drawRange.count) / 3;

@@ -2,6 +2,16 @@ import * as THREE from 'three';
 import { Sculpt } from '../render/geometry';
 import type { PartDef } from './types';
 
+/** Things are a little darker near the ground, where the lawn and road keep the sky's light out. */
+function shade(geometry: THREE.BufferGeometry, offsetY: number): THREE.BufferGeometry {
+  const p = geometry.attributes.position!, color = geometry.attributes.color as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) {
+    const t = Math.min(1, Math.max(0, (p.getY(i) + offsetY) / 1.1)), k = 0.74 + 0.26 * Math.sqrt(t);
+    color.setXYZ(i, color.getX(i) * k, color.getY(i) * k, color.getZ(i) * k);
+  }
+  return geometry;
+}
+
 export interface PartSpec {
   name: string;
   /** The part's own centre, in object space. */
@@ -16,11 +26,11 @@ export function assemble(specs: readonly PartSpec[]): { whole: THREE.BufferGeome
   const whole = new Sculpt();
   for (const spec of specs) spec.build(whole);
   return {
-    whole: whole.build(),
+    whole: shade(whole.build(), 0),
     parts: specs.map(({ name, at: [x, y, z], shape = 'box', build }) => {
       const s = new Sculpt();
       s.group({ at: [-x, -y, -z] }, () => build(s));
-      return { name, geometry: s.build(), at: new THREE.Vector3(x, y, z), shape };
+      return { name, geometry: shade(s.build(), y), at: new THREE.Vector3(x, y, z), shape };
     }),
   };
 }

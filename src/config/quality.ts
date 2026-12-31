@@ -9,10 +9,10 @@ export interface Quality {
 }
 
 export const qualityLevels: Record<QualityName, Quality> = {
-  minimal: { maxDpr: 0.8, shadowMapSize: 1024, clearcoat: false },
-  low: { maxDpr: 1.15, shadowMapSize: 1024, clearcoat: false },
-  medium: { maxDpr: 1.5, shadowMapSize: 2048, clearcoat: true },
-  high: { maxDpr: 2, shadowMapSize: 2048, clearcoat: true },
+  minimal: { maxDpr: 0.8, shadowMapSize: 1536, clearcoat: false },
+  low: { maxDpr: 1.15, shadowMapSize: 2048, clearcoat: false },
+  medium: { maxDpr: 1.5, shadowMapSize: 2816, clearcoat: true },
+  high: { maxDpr: 2, shadowMapSize: 3584, clearcoat: true },
 };
 
 export const defaultQuality: QualityName = 'medium';
