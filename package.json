@@ -10,6 +10,7 @@
     "typecheck": "tsc -p .",
     "test": "vitest run",
     "test:browser": "playwright test",
+    "test:full": "npm run build && FULL=1 vitest run && FULL=1 playwright test",
     "sounds": "node tools/generate-sounds.mjs",
     "portraits": "node tools/generate-portraits.mjs"
   },

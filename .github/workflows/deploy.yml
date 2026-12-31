@@ -25,6 +25,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+        env:
+          FULL: 1 # all 500 cars, see tests/endurance.ts
 
   build:
     runs-on: ubuntu-latest

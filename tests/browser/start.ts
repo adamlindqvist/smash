@@ -1,6 +1,9 @@
 import type { Page } from '@playwright/test';
 import { tuning } from '../../src/config/tuning';
 
+/** The relay of this very run, see playwright.config.ts. */
+export const relay = `ws://127.0.0.1:${process.env.SMASH_RELAY_PORT}`;
+
 export const ready = (page: Page) => page.waitForFunction(() => document.body.classList.contains('ready'));
 
 /** Opens the game and goes through the menu to the game for one. */

@@ -13,7 +13,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(problems).toEqual([]); });
 
 // He can start anywhere, but the bot seldom finds its way through a gap in a hedge by itself.
-for (const [place, x, z] of [['town', -4.2, -7.4], ['forest', -1.6, -24], ['beach', 24, 4]] as const) test(`stays within the frame budget during five minutes of wild play in the ${place}`, async ({ page }) => {
+for (const [place, x, z] of [['town', -4.2, -7.4], ['forest', -1.6, -24], ['beach', 24, 4]] as const) test(`stays within the frame budget during five minutes of wild play in the ${place}`, { tag: '@long' }, async ({ page }) => {
   await page.goto('/?test');
   await ready(page);
   await page.evaluate(() => { window.__paused = true; });

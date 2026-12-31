@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { coinsLying, pickUpCoin, ready } from './start';
+import { coinsLying, pickUpCoin, ready, relay } from './start';
 
 test.use({ hasTouch: true });
 
@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
   problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
-  await page.goto('/?relay=ws://127.0.0.1:8787');
+  await page.goto(`/?relay=${relay}`);
   await ready(page);
 });
 test.afterEach(() => { expect(problems).toEqual([]); });
@@ -110,10 +110,10 @@ test('shows when there is no contact, and the game goes on', async ({ page }) =>
 
 test('an old page fetches the new version by itself once, then offers a button', async ({ page }) => {
   await page.route('**/version.json*', (route) => route.fulfill({ json: { build: 'newer' } }));
-  await page.goto('/?relay=ws://127.0.0.1:8787');
+  await page.goto(`/?relay=${relay}`);
   await page.waitForURL(/v=newer$/);
   await ready(page);
-  expect(new URL(page.url()).searchParams.get('relay')).toBe('ws://127.0.0.1:8787');
+  expect(new URL(page.url()).searchParams.get('relay')).toBe(relay);
   await page.waitForTimeout(400);
   await page.screenshot({ path: 'test-results/reload-menu.png' });
   await button(page, 'Hämta nya versionen').tap();

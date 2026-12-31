@@ -41,7 +41,7 @@ test('leaves coins behind, which are his once he has run over them', async ({ pa
  * Half an hour of play in a few seconds: long enough for every kind of thing to be smashed many times over.
  * Nothing may grow, break or get stuck.
  */
-test('half an hour of wild play leaves memory, graphics and physics unchanged', async ({ page }) => {
+test('half an hour of wild play leaves memory, graphics and physics unchanged', { tag: '@long' }, async ({ page }) => {
   await page.evaluate(() => { window.__paused = true; });
   const cdp = await page.context().newCDPSession(page);
   const heap = async () => { await cdp.send('HeapProfiler.collectGarbage'); return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1e6; };

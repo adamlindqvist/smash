@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { budget } from '../../src/config/quality';
-import { coinsLying, pickUpCoin, ready } from './start';
+import { coinsLying, pickUpCoin, ready, relay } from './start';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -16,7 +16,7 @@ async function ipad(browser: Browser): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true })).newPage();
   open.push(page);
   page.on('pageerror', (e) => problems.push(e.message));
-  await page.goto('/?relay=ws://127.0.0.1:8787');
+  await page.goto(`/?relay=${relay}`);
   await ready(page);
   return page;
 }
@@ -74,7 +74,7 @@ test('both get on again by themselves when the network fails', async ({ browser 
   await a.reload().catch(() => undefined);
   await expect.poll(async () => (await coop(b)).friends.length, { timeout: 15_000 }).toBe(0);
   await a.context().setOffline(false);
-  await a.goto('/?relay=ws://127.0.0.1:8787');
+  await a.goto(`/?relay=${relay}`);
   await ready(a);
   await button(a, 'Spela multiplayer').tap();
   await button(a, 'Blå').tap();
@@ -82,7 +82,7 @@ test('both get on again by themselves when the network fails', async ({ browser 
   expect(problems).toEqual([]);
 });
 
-test('five Busters going wild side by side stay within the frame budget, and a sixth plays alone', async ({ browser }) => {
+test('five Busters going wild side by side stay within the frame budget, and a sixth plays alone', { tag: '@long' }, async ({ browser }) => {
   test.setTimeout(90_000);
   const pages = await Promise.all(Array.from({ length: 5 }, () => ipad(browser))), a = pages[0]!;
   for (const [i, look] of ['Grön', 'Blå', 'Röd', 'Gul', 'Rosa'].entries()) {
