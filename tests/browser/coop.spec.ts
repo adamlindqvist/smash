@@ -43,6 +43,11 @@ test('two iPads meet, pick colours and smash the same town', async ({ browser })
   await expect.poll(async () => { const [p, q] = [await coop(a), await coop(b)]; return p.condition === q.condition && /[1-9]\.\d+( |$)/.test(p.condition); }).toBe(true);
   await expect.poll(async () => { const [p, q] = [await coop(a), await coop(b)]; return Math.hypot(p.friends[0]!.x - q.at.x, p.friends[0]!.z - q.at.z); }).toBeLessThan(0.05);
 
+  // Each has his own coins, and both see the same numbers.
+  const counts = (page: Page) => page.locator('.company .count').allTextContents(), purse = (page: Page) => page.locator('.purse').textContent();
+  await expect.poll(async () => { const [p, q] = [await counts(a), await counts(b)]; return p.length === 2 && p.join() === q.join() && p.sort().join() === [await purse(a), await purse(b)].sort().join(); }).toBe(true);
+  expect(Number(await purse(a))).toBeGreaterThan(0);
+
   // One goes home: the other plays on. When he comes back he finds the town as it is.
   await a.locator('.home').hover();
   await a.mouse.down();

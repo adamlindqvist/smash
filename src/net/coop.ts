@@ -42,6 +42,10 @@ export interface CoopParts {
   spare: Friend[];
   /** Steps, leaps and landings sound different in the sea. */
   footfall(kind: 'jump' | 'land' | 'step', at: Vec3Like, speed: number, remote: boolean): void;
+  /** How many coins this player has. */
+  coins(): number;
+  /** Told now and then how many somebody else has. */
+  onCoins(id: string, coins: number): void;
   /** Called when this player joins a town where there already are `others`. */
   onJoined(others: number): void;
 }
@@ -112,7 +116,7 @@ export class Coop {
   report(now: number): void {
     const since = now - this.sentAt;
     if (!this.together || since < SEND_EVERY || !this.agreed) return;
-    const { player, smash, balls } = this.parts, { position: p, velocity: v } = player, { attack } = smash;
+    const { player, smash, balls } = this.parts, coins = this.parts.coins(), { position: p, velocity: v } = player, { attack } = smash;
     const body = [...[p.x, p.y, p.z, player.heading, v.x, v.y, v.z].map(short), player.grounded ? 1 : 0] as Body;
     const blow = attack ? [ATTACKS.indexOf(attack.kind), attack.side, attack.serial, short(attack.time), attack.hitAt === null ? -1 : short(attack.hitAt)] as Blow : undefined;
     const still = since >= STILL_EVERY, moved: BallState[] = [];
@@ -123,11 +127,11 @@ export class Coop {
       this.lastBalls[i] = text;
       moved.push(state);
     });
-    const current = JSON.stringify([body, blow]);
+    const current = JSON.stringify([body, blow, coins]);
     if (current === this.last && !moved.length && !this.happened.length && !still) return;
     this.last = current;
     this.sentAt = now;
-    this.say({ t: 's', c: Math.round(now), p: body, ...(blow && { a: blow }), ...(moved.length && { b: moved }), ...(this.happened.length && { e: this.happened }) });
+    this.say({ t: 's', c: Math.round(now), p: body, ...(coins && { n: coins }), ...(blow && { a: blow }), ...(moved.length && { b: moved }), ...(this.happened.length && { e: this.happened }) });
     this.happened = [];
   }
 
@@ -202,7 +206,8 @@ export class Coop {
   }
 
   /** Its time has come: does here what was done there. */
-  private reached({ friend }: Peer, { p, b = [], e = [] }: Report): void {
+  private reached({ id, friend }: Peer, { p, n = 0, b = [], e = [] }: Report): void {
+    this.parts.onCoins(id, n);
     const { objects, balls, trampolines, events, footfall } = this.parts, at = { x: p[0], y: p[1], z: p[2] };
     for (const [i, turn, holder, ...rest] of b) {
       const ball = balls[i];

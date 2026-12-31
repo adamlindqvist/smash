@@ -5,6 +5,7 @@ import { palette } from './config/palette';
 import { qualityLevels } from './config/quality';
 import { looks } from './character/looks';
 import { useSession } from './config/session';
+import { useScore } from './config/score';
 import { useSettings } from './config/settings';
 import { Bot } from './debug/bot';
 import { createHud } from './debug/hud';
@@ -44,7 +45,9 @@ function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: 
   const unsubscribe = useSettings.subscribe(applyQuality);
   const forgetSession = useSession.subscribe(({ look, screen }, before) => {
     view.setLook(looks[look]);
-    if (screen !== 'playing' && before.screen === 'playing') view.reset(); // the next round begins in a whole town
+    if (screen === 'playing' || before.screen !== 'playing') return;
+    view.reset(); // the next round begins in a whole town ...
+    useScore.getState().clear(); // ... and without coins, also when the town was shared and stayed as it was
   });
   const bot = new Bot(input), settings = useSettings.getState;
   const adaptive = params.has('quality') || params.has('test') ? null : new AdaptiveQuality(() => settings().quality, (q) => settings().setQuality(q));

@@ -81,6 +81,8 @@
 .company.beside-home { z-index: 6; right: calc(env(safe-area-inset-right) + 96px); }
 .dot { width: 26px; height: 26px; border: 4px solid #fff; border-radius: 50%; background: var(--skin); box-shadow: 0 2px 6px rgb(20 28 50 / 40%); }
 .dot.me { width: 34px; height: 34px; }
+.player { display: flex; align-items: center; gap: 4px; }
+.count { color: #fff; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; paint-order: stroke; -webkit-text-stroke: 6px #183c6e; stroke-linejoin: round; }
 .dot.apart { border-color: var(--skin); background: transparent; }
 .company.lost svg { width: 56px; height: 56px; padding: 8px; border-radius: 50%; background: rgb(24 60 110 / 88%); animation: searching 0.8s ease-in-out infinite alternate; }
 @keyframes searching { from { scale: 0.88; } }

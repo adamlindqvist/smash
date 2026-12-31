@@ -19,6 +19,8 @@ export interface GameEvents {
     /** Colours for the small debris, and how big the thing is. */
     bits: readonly number[]; radius: number;
   };
+  /** Something fell apart and gave this many coins. They go to whoever dealt the last blow; (x, y, z) is where they pop out. */
+  coins: Whose & Vec3Like & { count: number };
   /** Both fists into the ground. */
   slam: Whose & Vec3Like;
   /** Water shoots up here for a while. */

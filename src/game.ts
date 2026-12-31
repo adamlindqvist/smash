@@ -7,6 +7,7 @@ import { createBuster } from './character/busterModel';
 import type { Look } from './character/looks';
 import { Coop, type Wire } from './net/coop';
 import { describeWorld } from './net/protocol';
+import { useScore } from './config/score';
 import { tuning } from './config/tuning';
 import { FixedClock } from './core/clock';
 import { Emitter, type Vec3Like } from './core/events';
@@ -111,6 +112,8 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   const newFriend = () => new Friend(scene, materials.plastic), firstFriend = newFriend(), worldName = describeWorld(placements, toys);
   const coop = new Coop(wire, worldName, {
     context, objects, balls, trampolines, player, smash, events, footfall, newFriend, spare: [firstFriend],
+    coins: () => useScore.getState().mine,
+    onCoins: (id, coins) => useScore.getState().hear(id, coins),
     // Not right on top of the others, who most likely began in the same place.
     onJoined(others) {
       const [x, z] = tuning.player.start, [dx, dz] = BESIDE[others - 1] ?? BESIDE[0]!;
@@ -139,6 +142,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     camera.kick(dirX, dirZ, big ? 1 : 0.65);
     if (big) camera.backOff();
   });
+  events.on('coins', ({ count, remote }) => { if (!remote) useScore.getState().earn(count); });
   events.on('slam', ({ x, z, remote }) => {
     if (!remote) {
       freeze = tuning.smash.bigHitStop;
@@ -160,6 +164,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     for (const object of objects) object.reset();
     for (const ball of balls) ball.goHome();
     trampolines.reset();
+    useScore.getState().clear();
   }
 
   /** He runs straight through fences and piles of bricks. */

@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { coins } from '../../src/config/coins';
+import type { ObjectKind } from '../../src/destruction/types';
 
 const ready = (page: Page) => page.waitForFunction(() => document.body.classList.contains('ready'));
 const info = (page: Page) => page.evaluate(() => { const { geometries, textures, stats } = window.__smash!; return { geometries, textures, stats: stats! }; });
@@ -19,6 +21,10 @@ test('smashes the car to pieces with the button held, and it comes back', async 
   await page.keyboard.up('KeyF');
   expect((await info(page)).stats.fragments).toBeGreaterThan(12);
   await expect.poll(async () => (await info(page)).stats.states.gone ?? 0, { timeout: 12_000 }).toBe(0);
+  // Pieces may have broken more than the car.
+  const earned = Object.entries((await info(page)).stats.byKind).reduce((n, [kind, times]) => n + times * coins[kind as ObjectKind], 0);
+  expect(earned).toBeGreaterThanOrEqual(coins.car);
+  await expect(page.locator('.purse')).toHaveText(`${earned}`);
 });
 
 /**

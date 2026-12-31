@@ -9,6 +9,7 @@ import { Stage } from './Stage';
 import { Company } from './ui/Company';
 import { HomeButton } from './ui/HomeButton';
 import { Menu } from './ui/Menu';
+import { Purse } from './ui/Purse';
 import { RotateHint } from './ui/RotateHint';
 import { TouchOverlay } from './ui/TouchOverlay';
 
@@ -32,6 +33,7 @@ export function App() {
       {hasTouch && playing && <TouchOverlay input={input} />}
       <HomeButton />
       <Company />
+      <Purse />
       <Menu />
       {hasTouch && <RotateHint />}
     </>

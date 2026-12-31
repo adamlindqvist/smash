@@ -45,6 +45,11 @@ function thump(out, at, from, to, length, gain) {
   add(out, at, length, (t, u) => o(u) * gain * (1 - u) ** 1.7 * Math.min(1, t * 700));
 }
 
+/** A small bell. */
+function chime(out, at, hz, gain, length) {
+  for (const [ratio, level] of [[1, 1], [2, 0.35], [3.01, 0.14]]) { const o = tone(() => hz * ratio); add(out, at, length, (t, u) => o(u) * level * gain * 0.5 * (1 - u) ** 1.8 * Math.min(1, t * 600)); }
+}
+
 /** A big, kind cartoon voice: a buzzing throat heard through a few mouth resonances. */
 function voice(length, hz, formants, breath) {
   const out = silence(length), throat = tone(hz, (p) => { const x = (p / (Math.PI * 2)) % 1; return 1 - 2 * x; });
@@ -205,6 +210,19 @@ const sounds = {
     knock(out, 0, 300, 0.45, 0.16);
     add(out, 0, 0.05, (t) => skin() * 1.2 * Math.exp(-t * 80));
     return [out, 0.75];
+  },
+  /** One coin: two bright notes. */
+  coin() {
+    const out = silence(0.5);
+    chime(out, 0, 1047, 0.7, 0.09);
+    chime(out, 0.07, 1568, 1, 0.43);
+    return [out, 0.6];
+  },
+  /** A handful of coins, one after the other. */
+  coins() {
+    const out = silence(0.85);
+    [1047, 1319, 1568, 2093].forEach((hz, i) => chime(out, i * 0.07, hz, 0.7 + i * 0.1, i === 3 ? 0.6 : 0.16));
+    return [out, 0.65];
   },
 };
 

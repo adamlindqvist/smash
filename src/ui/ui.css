@@ -65,3 +65,21 @@
   55%, 85% { transform: rotate(90deg); }
   100% { transform: rotate(0); }
 }
+
+/* This player's coins. Only to look at: fingers go straight through. */
+.purse {
+  position: fixed;
+  z-index: 6;
+  top: calc(env(safe-area-inset-top) + 16px);
+  left: calc(env(safe-area-inset-left) + 16px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 68px;
+  pointer-events: none;
+}
+.purse svg { width: 62px; height: 62px; filter: drop-shadow(0 3px 5px rgb(20 28 50 / 40%)); }
+.purse .count { font-size: 52px; -webkit-text-stroke-width: 10px; }
+/* Hops every time it grows. */
+.purse.earned > * { animation: earned 260ms ease-out; }
+@keyframes earned { 35% { transform: translateY(-9px) scale(1.18); } }

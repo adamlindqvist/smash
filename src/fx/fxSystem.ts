@@ -6,7 +6,7 @@ import type { FragmentPool } from '../destruction/fragments';
 import type { Materials } from '../render/materials';
 import { HEDGE_LINE, isSea, surfaceHeight, WATER_LEVEL } from '../world/layout';
 import { Bursts } from './burst';
-import { Debris, Drops, Dust, Leaves } from './particles';
+import { Coins, Debris, Drops, Dust, Leaves } from './particles';
 import { Rings } from './rings';
 import { Trails } from './trails';
 
@@ -14,6 +14,8 @@ import { Trails } from './trails';
 const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush', 'palm']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp', 'palm', 'parasol']);
 
 const TAU = Math.PI * 2, TRAIL_TIME = 0.42, DROPS_PER_SECOND = 75;
+/** Coins fly this much closer to the camera: at the same place in the picture, but in front of the roofs and walls that fly up with them. */
+const COINS_NEARER = 2.4;
 
 /** Turns game events into things to look at. Runs in real time, so it carries on through hit stop. */
 export class FxSystem {
@@ -23,6 +25,7 @@ export class FxSystem {
   private readonly debris: Debris;
   private readonly leaves: Leaves;
   private readonly drops: Drops;
+  private readonly coins: Coins;
   private readonly trails: Trails;
   private readonly fountains: { x: number; y: number; z: number; left: number; owed: number }[] = [];
   private mirrored = false;
@@ -38,11 +41,12 @@ export class FxSystem {
     this.debris = new Debris(scene, materials.ground);
     this.leaves = new Leaves(scene, materials.ground);
     this.drops = new Drops(scene, materials.plastic);
+    this.coins = new Coins(scene, materials.plastic);
     this.trails = new Trails(scene, toCamera);
-    this.listen(events);
+    this.listen(events, toCamera);
   }
 
-  private listen(events: Emitter): void {
+  private listen(events: Emitter, toCamera: THREE.Vector3): void {
     events.on('impact', ({ point: p, dirX, dirZ, final, source, kind, bits, radius }) => {
       const floor = surfaceHeight(p.x, p.z), own = source === 'fist' || source === 'slam' || source === 'ball', small = radius < 1.05 && !TALL.has(kind);
       if (source === 'fist') {
@@ -62,6 +66,7 @@ export class FxSystem {
         this.dust.puff(p.x + dirX * 0.5 + Math.cos(a) * reach, floor, p.z + dirZ * 0.5 + Math.sin(a) * reach, kind === 'house' ? 0.38 : final && !small ? 0.3 : 0.22, Math.cos(a) * speed, Math.sin(a) * speed);
       }
     });
+    events.on('coins', ({ count, x, y, z }) => this.coins.pop(count, x + toCamera.x * COINS_NEARER, y + toCamera.y * COINS_NEARER, z + toCamera.z * COINS_NEARER));
     events.on('slam', ({ x, z }) => {
       const floor = surfaceHeight(x, z);
       this.bursts.show(x, floor + 0.35, z, 1.7, false);
@@ -116,12 +121,12 @@ export class FxSystem {
       for (; f.owed >= 1; f.owed--) this.drops.spout(f.x, f.y, f.z, strength);
       if (f.left <= 0) this.fountains.splice(i, 1);
     }
-    for (const swarm of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops]) swarm.update(dt);
+    for (const swarm of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops, this.coins]) swarm.update(dt);
     if (moving) this.trails.update(dt);
   }
 
   stopFountains(): void { this.fountains.length = 0; }
 
   /** Shows one of everything, so the graphics card has seen it all before the first punch. */
-  warm(visible: boolean): void { for (const part of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops, this.trails]) part.warm(visible); }
+  warm(visible: boolean): void { for (const part of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops, this.coins, this.trails]) part.warm(visible); }
 }

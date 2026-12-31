@@ -72,6 +72,9 @@ test('a finger that slides a little still counts, one that leaves the button doe
 test('the home button must be held, and leads back to a fresh start', async ({ page }) => {
   await button(page, 'Spela lokalt').tap();
   const start = await focus(page), home = page.locator('.home');
+  await page.keyboard.down('KeyF');
+  await expect(page.locator('.purse')).not.toHaveText('0'); // the car stands right beside him
+  await page.keyboard.up('KeyF');
   await page.keyboard.down('KeyS');
   await page.waitForTimeout(400);
   await page.keyboard.up('KeyS');
@@ -85,6 +88,9 @@ test('the home button must be held, and leads back to a fresh start', async ({ p
   await page.mouse.up();
   await expect.poll(async () => { const at = await focus(page); return Math.hypot(at.x - start.x, at.z - start.z); }).toBeLessThan(0.1);
   await expect(page.locator('.touch-layer')).toHaveCount(0);
+  await expect(page.locator('.purse')).toHaveCount(0);
+  await button(page, 'Spela lokalt').tap();
+  await expect(page.locator('.purse')).toHaveText('0');
 });
 
 test('shows when there is no contact, and the game goes on', async ({ page }) => {

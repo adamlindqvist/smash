@@ -92,6 +92,26 @@ describe('several iPads', () => {
     expect(seen.every(Boolean)).toBe(true);
   });
 
+  it('each count their own coins, and know how many the others have', () => {
+    const pair = new Group(dice(6)), a = pair.town('a'), b = pair.town('b'), late = pair.town('c');
+    pair.enter('a'); pair.enter('b');
+    pair.run(0.5);
+    const at = (kind: string) => a.objects.findIndex((o) => o.def.kind === kind), popped: [number, boolean][] = [];
+    b.events.on('coins', ({ count, remote }) => popped.push([count, !!remote]));
+    strike(a.objects[at('house')]!, 9);
+    pair.run(0.4);
+    expect(popped[0]).toEqual([5, true]); // seen by both, but only one of them gets the coins
+    strike(b.objects[at('car')]!, 9);
+    pair.run(3);
+    expect(a.purse.mine).toBeGreaterThanOrEqual(5);
+    expect(b.purse.mine).toBeGreaterThanOrEqual(3);
+    pair.enter('c');
+    pair.run(2);
+    expect(late.purse.mine).toBe(0);
+    expect(late.purse.theirs).toEqual({ a: a.purse.mine, b: b.purse.mine });
+    expect([a.purse.theirs.b, b.purse.theirs.a]).toEqual([b.purse.mine, a.purse.mine]);
+  });
+
   it('hand the ball over to whoever touches it', () => {
     const pair = new Group(dice(4)), a = pair.town('a'), b = pair.town('b');
     pair.enter('a'); pair.enter('b');
@@ -107,7 +127,7 @@ describe('several iPads', () => {
 
 describe('messages', () => {
   it('that make no sense are ignored', () => {
-    for (const bad of ['', '{', 'null', '7', '{"t":"s"}', '{"t":"s","c":1,"p":[1,2]}', '{"t":"s","c":1,"p":[0,0,0,0,0,0,0,null]}', '{"t":"w","o":[[1]],"b":[]}', '{"t":"x"}']) expect(read(bad), bad).toBeNull();
+    for (const bad of ['', '{', 'null', '7', '{"t":"s"}', '{"t":"s","c":1,"p":[1,2]}', '{"t":"s","c":1,"p":[0,0,0,0,0,0,0,null]}', '{"t":"w","o":[[1]],"b":[]}', '{"t":"s","c":1,"p":[0,0,0,0,0,0,0,1],"n":"7"}', '{"t":"x"}']) expect(read(bad), bad).toBeNull();
     expect(read('{"t":"s","c":1,"p":[0,0,0,0,0,0,0,1]}')).not.toBeNull();
   });
 

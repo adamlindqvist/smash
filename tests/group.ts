@@ -57,10 +57,12 @@ export class Group {
     const balls = plan.toys.balls.map((b) => new Ball(scene, world, materials, events, b, b.colors)), trampolines = new Trampolines(scene, world, materials, events, plan.toys.trampolines);
     const player = new PlayerController(world), smash = new Smash([...objects, ...balls], events), input = createInputState();
     const clock = () => pair.now + ahead;
-    const coop = new Coop(wire, 'same', { context, objects, balls, trampolines, player, smash, events, spare: [], newFriend: () => new Friend(scene, materials.plastic), footfall() {}, onJoined() {} }, clock);
+    const purse = { mine: 0, theirs: {} as Record<string, number> };
+    events.on('coins', ({ count, remote }) => { if (!remote) purse.mine += count; });
+    const coop = new Coop(wire, 'same', { context, objects, balls, trampolines, player, smash, events, spare: [], newFriend: () => new Friend(scene, materials.plastic), footfall() {}, onJoined() {}, coins: () => purse.mine, onCoins: (from, n) => { purse.theirs[from] = n; } }, clock);
     world.step();
     const town = {
-      id, wire, objects, balls, player, input, coop, events,
+      id, wire, objects, balls, player, input, coop, events, purse,
       condition: () => objects.map((o) => `${o.round}.${o.state === 'rebuilding' ? 0 : o.stage}.${o.spotIndex}`).join(' '),
       step() {
         coop.update(clock());

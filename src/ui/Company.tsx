@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import { looks } from '../character/looks';
+import { useScore } from '../config/score';
 import { useSession } from '../config/session';
 import { useLink } from '../net/link';
 import { link } from '../net/multiplayer';
@@ -7,10 +8,13 @@ import './menu.css';
 
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
-/** Who is in town: a dot in each player's colour, or a crossed-out antenna while there is no contact. */
+/** Somebody's coins; nothing until they are known. */
+const Count = ({ of: coins }: { of: number | undefined }) => (coins === undefined ? null : <span className="count">{coins}</span>);
+
+/** Who is in town: a dot in each player's colour with his coins beside it, or a crossed-out antenna while there is no contact. */
 export function Company() {
   const together = useSession((s) => s.screen === 'looks' || (s.screen === 'playing' && s.mode === 'multiplayer')), playing = useSession((s) => s.screen === 'playing');
-  const { status, members } = useLink();
+  const { status, members } = useLink(), { mine, theirs } = useScore();
   if (!together) return null;
   const me = members.find((m) => m.id === link.id), players = members.filter((m) => m.look), place = playing ? 'company beside-home' : 'company';
   if (status !== 'open' || !me) return (
@@ -26,7 +30,10 @@ export function Company() {
     <div className={place} role="status" aria-label={`${players.length} i stan`}>
       {players.map((m) => (
         // Hollow: he has another version of the game and cannot be seen.
-        <span key={m.id} className={me.look && m.world !== me.world ? 'dot apart' : m === me ? 'dot me' : 'dot'} style={{ '--skin': hex(looks[m.look!].skin) } as CSSProperties} />
+        <span key={m.id} className="player">
+          <span className={me.look && m.world !== me.world ? 'dot apart' : m === me ? 'dot me' : 'dot'} style={{ '--skin': hex(looks[m.look!].skin) } as CSSProperties} />
+          {playing && <Count of={m === me ? mine : theirs[m.id]} />}
+        </span>
       ))}
     </div>
   );
