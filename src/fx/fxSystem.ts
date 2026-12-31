@@ -12,7 +12,7 @@ import { Rings } from './rings';
 import { Trails } from './trails';
 
 /** What sheds leaves, and what is tall enough for a big effect although it stands on a small foot. */
-const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush', 'palm']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp', 'palm', 'parasol']);
+const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush', 'palm']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp', 'palm', 'parasol', 'signal']), BUILDINGS: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['house', 'tower', 'shop', 'frame']);
 
 /** What flies off a boxed Buster. Not his own colours: nothing of him breaks. */
 const CONFETTI = [c.coin, c.white, c.coinLight, c.blue, c.carRed];
@@ -61,10 +61,10 @@ export class FxSystem {
         this.debris.throw(6, p.x, p.y, p.z, dirX, dirZ, 0.8, floor, bits);
       } else this.debris.throw(own ? amount : amount * 0.6, p.x + dirX * 0.4, p.y, p.z + dirZ * 0.4, dirX, dirZ, final ? 1.1 : 0.9, floor, bits);
       if (source === 'run') return;
-      const puffs = small ? 4 : final ? 8 : 5, reach = kind === 'house' ? 1.5 : final ? 1.1 : 0.7;
+      const puffs = small ? 4 : final ? 8 : 5, building = BUILDINGS.has(kind), reach = building ? 1.5 : final ? 1.1 : 0.7;
       for (let i = 0; i < puffs; i++) {
         const a = (i / puffs) * TAU + Math.random() * 0.5, speed = final ? 6.5 : 4.5;
-        this.dust.puff(p.x + dirX * 0.5 + Math.cos(a) * reach, floor, p.z + dirZ * 0.5 + Math.sin(a) * reach, kind === 'house' ? 0.38 : final && !small ? 0.3 : 0.22, Math.cos(a) * speed, Math.sin(a) * speed);
+        this.dust.puff(p.x + dirX * 0.5 + Math.cos(a) * reach, floor, p.z + dirZ * 0.5 + Math.sin(a) * reach, building ? 0.38 : final && !small ? 0.3 : 0.22, Math.cos(a) * speed, Math.sin(a) * speed);
       }
     });
     events.on('glitter', ({ x, y, z }) => this.glints.sparkle(x, y, z));
@@ -77,16 +77,17 @@ export class FxSystem {
       if (final) this.glints.sparkle(x, floor + y + 2.6, z, strong ? 14 : 9);
       for (let i = 0; i < puffs; i++) { const a = (i / puffs) * TAU; this.dust.puff(x + Math.cos(a) * 0.6, floor, z + Math.sin(a) * 0.6, 0.2 * size, Math.cos(a) * 5, Math.sin(a) * 5); }
     });
-    events.on('slam', ({ x, z }) => {
-      const floor = surfaceHeight(x, z);
+    // On a roof all of this happens up there.
+    events.on('slam', ({ x, y, z }) => {
+      const floor = surfaceHeight(x, z) + y;
       this.bursts.show(x, floor + 0.35, z, 1.7, false);
       this.rings.show(x, floor + 0.05, z, 6, 0.6);
       this.rings.show(x, floor + 0.07, z, 3.8, 0.42);
       for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; this.dust.puff(x + Math.cos(a) * 1.1, floor, z + Math.sin(a) * 1.1, 0.3, Math.cos(a) * 9, Math.sin(a) * 9, 3); }
     });
-    events.on('land', ({ x, z, speed }) => {
+    events.on('land', ({ x, y, z, speed }) => {
       if (speed < 5) return;
-      const floor = surfaceHeight(x, z);
+      const floor = surfaceHeight(x, z) + Math.max(0, y);
       this.rings.show(x, floor + 0.05, z, 1.6, 0.32);
       for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; this.dust.puff(x + Math.cos(a) * 0.5, floor, z + Math.sin(a) * 0.5, 0.17, Math.cos(a) * 4, Math.sin(a) * 4, 3); }
     });
@@ -104,9 +105,14 @@ export class FxSystem {
       this.drops.splash(Math.round(5 + 19 * size * size), x, y, z, 0.45 + 0.55 * size);
       this.rings.show(x, y + 0.04, z, 0.9 + 1.7 * size, 0.4 + 0.25 * size);
     });
-    events.on('jump', ({ x, z }) => { for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; this.dust.puff(x + Math.cos(a) * 0.35, surfaceHeight(x, z), z + Math.sin(a) * 0.35, 0.13, Math.cos(a) * 2.6, Math.sin(a) * 2.6, 2); } });
-    events.on('step', ({ x, z }) => this.dust.puff(x, surfaceHeight(x, z), z, 0.1, 0, 0, 2));
+    events.on('jump', ({ x, y, z }) => { for (let i = 0; i < 4; i++) { const a = (i / 4) * TAU + 0.4; this.dust.puff(x + Math.cos(a) * 0.35, surfaceHeight(x, z) + Math.max(0, y), z + Math.sin(a) * 0.35, 0.13, Math.cos(a) * 2.6, Math.sin(a) * 2.6, 2); } });
+    events.on('step', ({ x, y, z }) => this.dust.puff(x, surfaceHeight(x, z) + Math.max(0, y), z, 0.1, 0, 0, 2));
     events.on('rebuild', ({ x, z, size }) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; this.dust.puff(x + Math.cos(a) * size * 0.8, surfaceHeight(x, z), z + Math.sin(a) * size * 0.8, 0.16, Math.cos(a) * 2, Math.sin(a) * 2, 3); } });
+    events.on('settle', ({ x, z, size }) => {
+      const floor = surfaceHeight(x, z);
+      this.rings.show(x, floor + 0.05, z, size * 2.6, 0.45);
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; this.dust.puff(x + Math.cos(a) * size, floor, z + Math.sin(a) * size, 0.3, Math.cos(a) * 5, Math.sin(a) * 5, 3); }
+    });
     events.on('fountain', ({ x, y, z, seconds }) => {
       this.fountains.push({ x, y, z, left: seconds, owed: 0 });
       this.drops.splash(24, x, y, z);

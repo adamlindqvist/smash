@@ -242,7 +242,7 @@ export function createMushroomDef(cap: number): DestructibleDef {
 const ARROWS = { right: { at: [0, 0.78], turn: 0, scale: 1 }, left: { at: [0, 0.78], turn: Math.PI, scale: 1 }, down: { at: [0, 0.62], turn: -Math.PI / 2, scale: 0.8 } } as const;
 
 /** Shows the way, with a picture for those who cannot read. */
-export function createSignDef(to: 'forest' | 'town' | 'beach', arrowTo: keyof typeof ARROWS): DestructibleDef {
+export function createSignDef(to: 'forest' | 'town' | 'beach' | 'city', arrowTo: keyof typeof ARROWS): DestructibleDef {
   const arrow = new THREE.Shape([[-0.5, -0.16], [0.28, -0.16], [0.28, -0.3], [0.62, 0], [0.28, 0.3], [0.28, 0.16], [-0.5, 0.16]].map(([x, y]) => new THREE.Vector2(x, y)));
   const triangle = (w: number, h: number) => extrude(new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)]), 0.06, 0.012, 1);
   const front = 0.15, { at: [arrowX, arrowY], turn, scale } = ARROWS[arrowTo];
@@ -262,6 +262,11 @@ export function createSignDef(to: 'forest' | 'town' | 'beach', arrowTo: keyof ty
           for (let i = 0; i < 7; i++) { const a = (i / 6) * Math.PI; s.put(roundedBox(0.12, 0.05, 0.05, 0.01), c.orange, { at: [Math.cos(a) * 0.3, 1.7 + Math.sin(a) * 0.3, front + 0.06], rotate: [0, 0, a] }); }
           s.put(roundedBox(0.8, 0.3, 0.07, 0.02), c.blue, { at: [0, 1.4, front + 0.07] });
           for (const x of [-0.24, 0.02, 0.28]) s.put(roundedBox(0.17, 0.05, 0.05, 0.015), c.white, { at: [x, 1.42 + (x === 0.02 ? 0.04 : 0), front + 0.1] });
+        } else if (to === 'city') {
+          for (const [x, w, h, color] of [[-0.27, 0.22, 0.42, c.orange], [0.02, 0.26, 0.7, c.blue], [0.3, 0.2, 0.54, c.carRed]] as const) {
+            s.put(roundedBox(w, h, 0.06, 0.01), color, { at: [x, 1.23 + h / 2, front + 0.06] });
+            for (let y = 0.1; y < h - 0.06; y += 0.14) for (const k of [-1, 1]) s.put(new THREE.PlaneGeometry(0.055, 0.07), c.headlight, { at: [x + k * w * 0.22, 1.23 + y, front + 0.093] });
+          }
         } else {
           s.put(roundedBox(0.52, 0.36, 0.06, 0.01), c.yellow, { at: [0, 1.45, front + 0.06] }).put(roundedBox(0.15, 0.24, 0.06, 0.01), c.carRed, { at: [0, 1.39, front + 0.08] });
           s.put(triangle(0.74, 0.34), c.carRed, { at: [0, 1.62, front + 0.07] });

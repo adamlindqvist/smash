@@ -103,7 +103,7 @@ describe('coins', () => {
       const a = side * 1.05, coins = new LooseCoins(scene, materials, new Emitter(), objects, plan.toys.trampolines);
       const at = object.nearestPoint(object.spot.x - Math.cos(a) * 9, object.spot.z - Math.sin(a) * 9);
       coins.drop(object, { x: at.x, z: at.z, dirX: Math.cos(a), dirZ: Math.sin(a) });
-      expect(coins.places.length, object.def.kind).toBe(worth[object.def.kind]);
+      expect(coins.places.length, object.def.kind).toBe(worth[object.def.kind] + (object.def.treasure?.length ?? 0));
       for (const { x, z } of coins.places) {
         const inTheWay = world.intersectionWithShape({ x, y: radius + halfHeight + 0.05, z }, upright, buster, undefined, collision.player);
         expect(inTheWay, `${object.def.kind} at ${object.spot.x}, ${object.spot.z}: coin at ${x}, ${z}`).toBeNull();

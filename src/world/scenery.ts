@@ -3,8 +3,10 @@ import { palette as c } from '../config/palette';
 import { block, castSimpleShadow, cylinder, lathe, nub, roundedBox, Sculpt, slab } from '../render/geometry';
 import type { Materials } from '../render/materials';
 import { dropUnseen } from '../render/unseen';
-import { alongLoop, beachHeight, beachOpening, boardwalk, BOARDWALK_HALF_WIDTH, boardwalkDistance, BUOY_LINE, FOREST_LINE, groundHeight, HALF_SIZE, HEDGE_LINE, KERB_WIDTH, LAWN_HEIGHT, loop, opening, roadDistance, seaDistance, TRAIL_HALF_WIDTH, trailDistance, trails } from './layout';
+import { alongLoop, beachHeight, beachOpening, boardwalk, BOARDWALK_HALF_WIDTH, boardwalkDistance, BUOY_LINE, CITY_LINE, cityOpening, crossroads, FOREST_LINE, groundHeight, HALF_SIZE, HEDGE_LINE, isCity, KERB_WIDTH, LAWN_HEIGHT, loop, opening, roadDistance, seaDistance, streetDistance, TRAIL_HALF_WIDTH, trailDistance, trails } from './layout';
 import { createSea } from './sea';
+import { createSkyline } from './skyline';
+import { cityGround, type Base } from './streets';
 import { STUD_SPACING, StudField, type Stud } from './studs';
 
 const FAR = 70, UP: [number, number, number] = [-Math.PI / 2, 0, 0];
@@ -29,8 +31,15 @@ function road(s: Sculpt): void {
 
 function lawns(s: Sculpt): void {
   const inner = new THREE.Shape(outline(-loop.halfWidth - 0.1));
-  const outer = new THREE.Shape([[-FAR, -FAR], [HEDGE_LINE, -FAR], [HEDGE_LINE, HEDGE_LINE], [-FAR, HEDGE_LINE]].map(([x, y]) => new THREE.Vector2(x, y)));
-  outer.holes.push(new THREE.Path(outline(loop.halfWidth + 0.1)));
+  // Around the road from the city street's southern side, clockwise as seen on the map, back to its northern side.
+  const offset = loop.halfWidth + 0.1, street = [loop.z - offset, loop.z + offset] as const, west = loop.x - loop.halfX - offset;
+  const round = alongLoop(offset, 0.35), inStreet = ({ x, z }: { x: number; z: number }) => x < loop.x && z > street[0] && z < street[1];
+  const first = round.findIndex((p, i) => !inStreet(p) && inStreet(round[(i + round.length - 1) % round.length]!));
+  const edge = [...round.slice(first), ...round.slice(0, first)].filter((p) => !inStreet(p)).reverse();
+  const outer = new THREE.Shape([
+    [-HEDGE_LINE, -HEDGE_LINE], [HEDGE_LINE, -HEDGE_LINE], [HEDGE_LINE, FAR], [-HEDGE_LINE, FAR], [-HEDGE_LINE, street[1]], [west, street[1]],
+    ...edge.map(({ x, z }) => [x, z] as const), [west, street[0]], [-HEDGE_LINE, street[0]],
+  ].map(([x, z]) => new THREE.Vector2(x, -z!)));
   for (const shape of [inner, outer]) s.put(new THREE.ShapeGeometry(shape), c.lawn, { at: [0, LAWN_HEIGHT, 0], rotate: UP });
 }
 
@@ -136,11 +145,12 @@ function trail(flat: Sculpt, corner: Corner): void {
 }
 
 /** Picks the mesh a piece belongs to. The world is cut into parts, so that what is out of view costs nothing. */
-type Corner = (x: number, z: number) => Sculpt;
+export type Corner = (x: number, z: number) => Sculpt;
 
 function kerbs(corner: Corner): void {
   const stone = block(0.71, 0.19, KERB_WIDTH, 0.035);
   for (const side of [-1, 1]) for (const p of alongLoop(side * (loop.halfWidth + KERB_WIDTH / 2), 0.74)) {
+    if (streetDistance(p.x, p.z) < KERB_WIDTH / 2) continue; // the way to the city
     corner(p.x, p.z).put(stone, c.kerb, { at: [p.x, 0.085, p.z], rotate: [0, p.yaw, 0] });
   }
 }
@@ -159,13 +169,14 @@ const onPaving = (paths: readonly Paving[], x: number, z: number) => paths.some(
   return Math.abs(across) < 0.78 && along > -0.2 && along < p.length + 0.35;
 });
 
-interface Hedge { from: readonly [number, number]; to: readonly [number, number]; kind?: 'wild' | 'rocky'; gap?: { at: number; halfWidth: number } }
+interface Hedge { from: readonly [number, number]; to: readonly [number, number]; kind?: 'wild' | 'rocky' | 'concrete'; gap?: { at: number; halfWidth: number } }
 const L = HEDGE_LINE, F = FOREST_LINE;
 const HEDGES: readonly Hedge[] = [
   { from: [-L, -L], to: [L, -L], gap: { at: opening.x + L, halfWidth: opening.halfWidth } },
-  { from: [-L, -L], to: [-L, L] }, { from: [-L, L], to: [L, L] }, { from: [L, -L], to: [L, L], gap: { at: beachOpening.z + L, halfWidth: beachOpening.halfWidth } },
+  { from: [-L, -L], to: [-L, L], gap: { at: cityOpening.z + L, halfWidth: cityOpening.halfWidth } }, { from: [-L, L], to: [L, L] }, { from: [L, -L], to: [L, L], gap: { at: beachOpening.z + L, halfWidth: beachOpening.halfWidth } },
   { from: [-L, F], to: [L, F], kind: 'wild' }, { from: [-L, F], to: [-L, -L - 0.7], kind: 'wild' }, { from: [L, F], to: [L, -L - 0.7], kind: 'wild' },
   { from: [L + 0.7, -L], to: [BUOY_LINE, -L], kind: 'rocky' }, { from: [L + 0.7, L], to: [BUOY_LINE, L], kind: 'rocky' },
+  { from: [CITY_LINE, -L], to: [-L - 0.7, -L], kind: 'concrete' }, { from: [CITY_LINE, L], to: [-L - 0.7, L], kind: 'concrete' }, { from: [CITY_LINE, -L + 0.7], to: [CITY_LINE, L - 0.7], kind: 'concrete' },
 ];
 
 /** Low brick hedges mark the edge of the world and divide town from forest and beach. One mesh for each, so hidden ones cost nothing. */
@@ -174,14 +185,15 @@ function hedges(studs: Stud[]): Sculpt[] {
   return HEDGES.map(({ from, to, kind, gap }, side) => {
     const s = new Sculpt(), dx = to[0] - from[0], dz = to[1] - from[1], length = Math.hypot(dx, dz), count = Math.round(length / step);
     // In the forest there are mossy stones among the leaves, and by the sea nothing but stones.
-    const shades = kind === 'rocky' ? [c.rock, c.rockLight, c.sandDark, c.rockDark, c.rockLight] : kind === 'wild' ? [c.pine, c.rock, c.hedge, c.pineLight, c.rockDark, c.hedge, c.pine] : [c.hedge, c.hedgeLight, c.hedge];
+    const shades = kind === 'rocky' ? [c.rock, c.rockLight, c.sandDark, c.rockDark, c.rockLight] : kind === 'concrete' ? [c.rockLight, c.pavementDark, c.rock] : kind === 'wild' ? [c.pine, c.rock, c.hedge, c.pineLight, c.rockDark, c.hedge, c.pine] : [c.hedge, c.hedgeLight, c.hedge];
     for (let i = 0; i < count; i++) {
       const d = ((i + 0.5) / count) * length, x = from[0] + (dx * d) / length, z = from[1] + (dz * d) / length, n = i + side * 7;
       const fromGap = gap ? Math.abs(d - gap.at) - gap.halfWidth : Infinity;
       if (fromGap < 0.3) continue;
       // The gap has a taller block on either side, like a gate.
-      const h = fromGap < 1.04 ? 1.35 : heights[n % heights.length]!, color = shades[n % shades.length]!;
-      const base = kind === 'rocky' ? groundHeight(x, z) : LAWN_HEIGHT;
+      const barrier = kind === 'concrete' && roadDistance(x, z) < 0; // where a street goes on out of the city
+      const h = fromGap < 1.04 ? 1.35 : barrier ? 0.75 : heights[n % heights.length]!, color = barrier ? (i % 2 ? c.white : c.barrierOrange) : shades[n % shades.length]!;
+      const base = kind === 'rocky' || kind === 'concrete' ? groundHeight(x, z) : LAWN_HEIGHT;
       s.put(block(0.7, h, 0.7, 0.07), color, { at: [x, base + h / 2, z] });
       for (const ox of [-0.17, 0.17]) for (const oz of [-0.17, 0.17]) studs.push({ x: x + ox, y: base + h - 0.004, z: z + oz, color });
     }
@@ -236,13 +248,13 @@ function woods(materials: Materials): THREE.InstancedMesh[] {
     return mesh;
   };
   return [
-    row(round, 5, (along, back) => [25.5 + along, -HEDGE_LINE - back], 1.5), row(round, 13, (along, back) => [-HEDGE_LINE - back, -15.5 + along], 3.0),
-    row(pointed, 17, (along, back) => [HEDGE_LINE + back, FOREST_LINE + along], 1.9), row(pointed, 17, (along, back) => [-HEDGE_LINE - back, FOREST_LINE + along], 1.9),
+    row(round, 5, (along, back) => [25.5 + along, -HEDGE_LINE - back], 1.5),
+    row(pointed, 17, (along, back) => [HEDGE_LINE + back, FOREST_LINE + along], 1.9), row(pointed, 15, (along, back) => [-HEDGE_LINE - back, FOREST_LINE + along], 1.9),
     row(pointed, 24, (along, back) => [-23 + along, FOREST_LINE - back], 1.9),
   ];
 }
 
-export interface SceneryPlan { paving: readonly Paving[]; flowers: readonly (readonly [number, number])[]; covered: (x: number, z: number) => boolean }
+export interface SceneryPlan { paving: readonly Paving[]; flowers: readonly (readonly [number, number])[]; covered: (x: number, z: number) => boolean; /** What buildings in the city stand on. */ bases?: readonly Base[] }
 
 export interface Scenery {
   group: THREE.Group;
@@ -253,22 +265,23 @@ export interface Scenery {
 
 /** Everything that cannot be smashed. */
 export function createScenery(materials: Materials, plan: SceneryPlan): Scenery {
-  const group = new THREE.Group(), flat = new Sculpt(), beach = new Sculpt(), corners = Array.from({ length: 18 }, () => new Sculpt()), studs: Stud[] = [];
+  const group = new THREE.Group(), flat = new Sculpt(), beach = new Sculpt(), corners = Array.from({ length: 18 }, () => new Sculpt()), quarters = Array.from({ length: 4 }, () => new Sculpt()), studs: Stud[] = [];
   road(flat);
   lawns(flat);
   forestFloor(flat, studs);
   sand(beach, studs);
   planks(beach);
-  // Nine for the town and nine for the forest.
+  // Nine for the town and nine for the forest. The city has four.
   const third = (v: number, from: number, to: number) => Math.min(2, Math.max(0, Math.floor(((v - from) / (to - from)) * 3)));
-  const corner: Corner = (x, z) => x > HEDGE_LINE ? beach : corners[third(x, -HEDGE_LINE, HEDGE_LINE) + 3 * (z > -HEDGE_LINE ? third(z, -HEDGE_LINE, HEDGE_LINE) : 3 + third(z, FOREST_LINE, -HEDGE_LINE))]!;
+  const corner: Corner = (x, z) => x > HEDGE_LINE ? beach : isCity(x, z) ? quarters[(x < crossroads.x ? 0 : 1) + (z < crossroads.z ? 0 : 2)]! : corners[third(x, -HEDGE_LINE, HEDGE_LINE) + 3 * (z > -HEDGE_LINE ? third(z, -HEDGE_LINE, HEDGE_LINE) : 3 + third(z, FOREST_LINE, -HEDGE_LINE))]!;
   kerbs(corner);
+  cityGround(corner, studs, plan.bases ?? []);
   trail(flat, corner);
   paving(flat, plan.paving);
   flowers(corner, plan.flowers);
   const sides = hedges(studs), edge = HALF_SIZE + 3.4;
   for (let x = -edge; x < HEDGE_LINE; x += STUD_SPACING) for (let z = -HEDGE_LINE + STUD_SPACING / 2; z < edge; z += STUD_SPACING) {
-    if (trailDistance(x, z) < 0.2 || roadDistance(x, z) < KERB_WIDTH + 0.17 || plan.covered(x, z) || onPaving(plan.paving, x, z)) continue;
+    if (x < -HEDGE_LINE || trailDistance(x, z) < 0.2 || roadDistance(x, z) < KERB_WIDTH + 0.17 || plan.covered(x, z) || onPaving(plan.paving, x, z)) continue;
     studs.push({ x, y: LAWN_HEIGHT - 0.005, z, color: c.lawn });
   }
   const add = (s: Sculpt, castShadow: boolean) => {
@@ -279,11 +292,11 @@ export function createScenery(materials: Materials, plan: SceneryPlan): Scenery 
   };
   add(flat, false);
   add(beach, false);
-  for (const s of corners) add(s, false);
+  for (const s of [...corners, ...quarters]) add(s, false);
   for (const side of sides) add(side, true);
   // The forest and the beach have fewer studs, so there they can be drawn in larger chunks.
   const field = new StudField(studs, materials.groundSwarm, ({ x, z }) => (z < -HEDGE_LINE || x > HEDGE_LINE + 1 ? 5 * PLATE : 6.8));
-  group.add(field.group, ...woods(materials));
+  group.add(field.group, ...woods(materials), ...createSkyline(materials));
   group.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
   const sea = createSea(materials);
   group.add(sea.group);

@@ -35,6 +35,8 @@ export interface GameEvents {
   /** A loose piece knocked against something. */
   clack: { speed: number };
   rebuild: Vec3Like & { size: number };
+  /** What was left of a tall building came down with a thump, after a storey was knocked out from under it. */
+  settle: Whose & Vec3Like & { size: number };
   /** Thrown into the air by a trampoline. `strength` is 0-1. */
   bounce: Whose & Vec3Like & { strength: number };
   /** The big ball was kicked or bounced off something. */

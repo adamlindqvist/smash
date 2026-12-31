@@ -6,7 +6,7 @@ import { blinksOut } from '../src/player/friend';
 import { Smash } from '../src/player/smash';
 import type { Target } from '../src/player/targeting';
 import { isInside } from '../src/world/bounds';
-import { isBeach } from '../src/world/layout';
+import { HEDGE_LINE } from '../src/world/layout';
 import { dice, Group, plan } from './group';
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -19,7 +19,7 @@ type Town = ReturnType<Group['town']>;
 function openSpot(t: Town, room = 5): { x: number; z: number } {
   const toys = [...plan.toys.balls, ...plan.toys.trampolines];
   for (let x = -20; x <= 20; x += 0.5) for (let z = -20; z <= 20; z += 0.5) {
-    if (!isInside(x, z, room) || isBeach(x, z) || toys.some((o) => Math.hypot(o.x - x, o.z - z) < room + 1)) continue;
+    if (!isInside(x, z, room) || Math.abs(x) > HEDGE_LINE - room || toys.some((o) => Math.hypot(o.x - x, o.z - z) < room + 1)) continue;
     if (t.objects.every((o) => o.places.every((s) => o.nearestPoint(x, z, s).distance > room))) return { x, z };
   }
   throw new Error('no open spot');

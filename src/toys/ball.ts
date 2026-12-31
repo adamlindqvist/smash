@@ -197,7 +197,7 @@ export class Ball implements Target {
     if (speed < t.breakSpeed) return;
     for (const object of objects) {
       const { spot, radius, def } = object, dx = spot.x - x, dz = spot.z - z, reach = radius + R + 0.2;
-      if (dx * dx + dz * dz > reach * reach || !object.canBeHit || y - R > def.size.y || dx * vx + dz * vz < 0) continue;
+      if (dx * dx + dz * dz > reach * reach || !object.canBeHit || y - R > object.height || dx * vx + dz * vz < 0) continue;
       if (!def.fragile && speed < t.breakSpeed * 1.4) continue;
       const p = object.nearestPoint(x, z);
       if (p.distance > R + 0.15) continue;

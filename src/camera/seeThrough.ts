@@ -28,6 +28,7 @@ export class SeeThrough {
     for (const object of this.tall) {
       const dx = object.spot.x - middleX, dz = object.spot.z - middleZ, reach = half + object.reach;
       if (dx * dx + dz * dz > reach * reach) continue; // nowhere near
+      if (feet.y > object.height) continue; // he stands on it, or is above it
       if (!object.isWhole || !(object.blocksView(eye, chest) || object.blocksView(eye, feet))) continue;
       const ghost = this.ghosts.find((g) => g.object === object) ?? this.ghosts.find((g) => g.object === null);
       if (!ghost) break;

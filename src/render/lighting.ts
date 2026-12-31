@@ -40,7 +40,7 @@ export function createEnvironment(renderer: THREE.WebGLRenderer, ambientLight = 
 }
 
 /** Tallest thing that throws a shadow, and how far away shadows still matter. */
-const TALLEST = 4.6, FARTHEST = 30;
+const TALLEST = 5.2, FARTHEST = 30;
 /** Extra room around the picture for soft edges and rounding. */
 const MARGIN = 0.4;
 

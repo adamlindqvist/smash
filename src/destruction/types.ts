@@ -26,12 +26,15 @@ export interface StageDef {
   bricks?: number;
   /** Leaves the object standing at an angle, in radians, away from the hit. */
   lean?: number;
+  /** What is left drops this far, for a storey knocked out from under it. Not for things with `remains`. */
+  sink?: number;
 }
 
 export type ObjectKind =
   | 'car' | 'house' | 'tree' | 'lamp' | 'hydrant' | 'fence' | 'bricks'
   | 'pine' | 'bush' | 'rock' | 'stump' | 'logs' | 'mushroom' | 'sign'
-  | 'lighthouse' | 'kiosk' | 'palm' | 'parasol' | 'chair' | 'castle' | 'bucket' | 'boat';
+  | 'lighthouse' | 'kiosk' | 'palm' | 'parasol' | 'chair' | 'castle' | 'bucket' | 'boat'
+  | 'tower' | 'shop' | 'bus' | 'signal' | 'bin' | 'crane' | 'frame' | 'pipes' | 'cone' | 'barrier';
 
 /** Everything the destruction system needs to know about a kind of object. New kinds are data, not code. */
 export interface DestructibleDef {
@@ -52,6 +55,8 @@ export interface DestructibleDef {
   stages: readonly StageDef[];
   /** Parts that stay behind when the rest is gone, such as a foundation. */
   remains?: readonly string[];
+  /** Coins that lie on its flat top, seen from its middle, until somebody gets up there or it falls apart. */
+  treasure?: readonly { x: number; z: number }[];
   /** Breaks when Buster simply runs into it. */
   fragile?: boolean;
   /** A flying piece must be at least this fast to damage it. */

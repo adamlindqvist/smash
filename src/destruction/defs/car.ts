@@ -168,6 +168,13 @@ function wheel(s: Sculpt, at: THREE.Vector3Tuple): void {
   });
 }
 
+/** What makes a taxi of it: a sign on the roof, and a row of black and white squares on the doors. */
+function taxiPart(s: Sculpt, name: CarPartName): void {
+  if (name === 'roof') s.put(roundedBox(0.3, 0.24, 0.72, 0.06), c.white, { at: [-0.27, 1.8, 0] }).put(roundedBox(0.32, 0.1, 0.56, 0.02), c.orange, { at: [-0.27, 1.8, 0] });
+  const k = name === 'doorL' ? -1 : 1;
+  if (name === 'doorL' || name === 'doorR') for (let i = 0; i < 12; i++) s.put(new THREE.PlaneGeometry(0.11, 0.08), (i + (i >> 1)) % 2 ? c.white : c.ink, { at: [-0.32 + (i >> 1) * 0.112, 0.52 + (i % 2) * 0.08, k * (WIDTH / 2 + 0.003)], rotate: [0, k > 0 ? 0 : Math.PI, 0] });
+}
+
 function sculptPart(s: Sculpt, name: CarPartName): void {
   switch (name) {
     case 'chassis': return chassis(s);
@@ -184,9 +191,9 @@ function sculptPart(s: Sculpt, name: CarPartName): void {
   }
 }
 
-export function createCarGeometry(): CarGeometry {
-  const whole = new Sculpt();
-  for (const name of CAR_PARTS) sculptPart(whole, name);
+export function createCarGeometry(taxi = false): CarGeometry {
+  const whole = new Sculpt(), sculpt = (s: Sculpt, name: CarPartName) => { sculptPart(s, name); if (taxi) taxiPart(s, name); };
+  for (const name of CAR_PARTS) sculpt(whole, name);
   const centred = (name: CarPartName, build: (s: Sculpt) => void) => {
     const s = new Sculpt(), [x, y, z] = partPositions[name];
     s.group({ at: [-x, -y, -z] }, () => build(s));
@@ -195,16 +202,16 @@ export function createCarGeometry(): CarGeometry {
   return {
     whole: whole.build(),
     glass: glass(),
-    parts: CAR_PARTS.map((name) => ({ name, geometry: centred(name, (s) => sculptPart(s, name)), at: new THREE.Vector3(...partPositions[name]) })),
+    parts: CAR_PARTS.map((name) => ({ name, geometry: centred(name, (s) => sculpt(s, name)), at: new THREE.Vector3(...partPositions[name]) })),
     crumpledHood: centred('hood', crumpledHood),
   };
 }
 
-let model: CarGeometry | null = null;
+const models: { car?: CarGeometry; taxi?: CarGeometry } = {};
 
 /** Cars share one model; only the paint differs. */
-export function createCarDef(paint: number = c.carRed): DestructibleDef {
-  const g = (model ??= createCarGeometry()), dark = new THREE.Color(paint).multiplyScalar(0.35).getHex();
+export function createCarDef(paint: number = c.carRed, model: keyof typeof models = 'car'): DestructibleDef {
+  const g = (models[model] ??= createCarGeometry(model === 'taxi')), dark = new THREE.Color(paint).multiplyScalar(0.35).getHex();
   const painted = (geometry: THREE.BufferGeometry) => (paint === c.carRed ? geometry : repaint(geometry, [[c.carRed, paint], [c.carDark, dark]]));
   return {
     kind: 'car',

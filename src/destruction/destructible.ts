@@ -16,6 +16,8 @@ import type { DestructibleDef, LaunchDef, PartDef, Spot, StageDef } from './type
 const STEP = tuning.physics.step, PLAYER_ROOM = tuning.player.radius + 0.25;
 /** An object that was just hit cannot be hit again by flying pieces or the ball for this long. */
 const CHAIN_PAUSE = 0.5;
+/** What stands on a storey that is gone falls as fast as somebody who stands on top of it. */
+const SINK_GRAVITY = tuning.player.fallGravity;
 /** Something damaged and then left alone mends itself after this many seconds, once Buster is this far away. */
 const MEND_AFTER = 14, MEND_DISTANCE = 3;
 
@@ -25,6 +27,8 @@ type State = 'whole' | 'damaged' | 'gone' | 'rebuilding';
 export interface Hit {
   x: number;
   z: number;
+  /** How high up whoever dealt it stands, if not on the ground. */
+  y?: number;
   /** Direction the blow travels in. */
   dirX: number;
   dirZ: number;
@@ -101,6 +105,8 @@ export class Destructible {
   /** Of everything that is drawn, crown and all. */
   private readonly outline: { height: number; radius: number };
   private timer = 0;
+  /** How far down it should have come by the storeys that are gone, how far it has, and how fast it is falling. */
+  private readonly sunk = { goal: 0, now: 0, speed: 0, remote: false };
   private sinceHit = Infinity;
   private readonly whole = new THREE.Group();
   private readonly solidMesh: THREE.Mesh;
@@ -141,6 +147,10 @@ export class Destructible {
 
   get canBeHit(): boolean { return this.state === 'whole' || this.state === 'damaged'; }
   get isFragile(): boolean { return this.def.fragile ?? false; }
+  /** How tall it is now. */
+  get height(): number { return this.def.size.y - this.sunk.goal; }
+  /** How high its top is just now, while it is coming down. */
+  get top(): number { return this.def.size.y - this.sunk.now; }
   get isWhole(): boolean { return this.state === 'whole'; }
 
   /** Point on its outline nearest to (x, z), and how far away that is. */
@@ -177,7 +187,7 @@ export class Destructible {
   /** Takes a blow. Returns false if there was nothing left to hit. */
   hit(hit: Hit): boolean {
     if (!this.canBeHit || (!hit.remote && (hit.source === 'chain' || hit.source === 'ball') && this.sinceHit < CHAIN_PAUSE)) return false;
-    const { stages } = this.def, y = groundHeight(this.spot.x, this.spot.z) + this.def.hitHeight;
+    const { stages } = this.def, y = groundHeight(this.spot.x, this.spot.z) + Math.max(this.def.hitHeight, Math.min(hit.y ?? 0, this.height) + 0.2);
     this.separate();
     this.showParts();
     this.sinceHit = 0;
@@ -186,6 +196,8 @@ export class Destructible {
       this.applyStage(stages[this.stage++]!, hit, y);
       last = this.stage === stages.length;
     }
+    this.sunk.remote = hit.remote ?? false;
+    this.fitCollider();
     this.jolt(hit.dirX, hit.dirZ);
     if (last) {
       this.state = 'gone';
@@ -240,7 +252,11 @@ export class Destructible {
       for (const [name, geometry] of Object.entries(step.replace ?? {})) this.part(name).mesh.geometry = geometry;
       this.root.updateMatrixWorld(true);
       for (const part of this.choose(step, spot.x, this.def.hitHeight, spot.z)) { part.attached = false; part.mesh.removeFromParent(); }
+      this.sunk.goal += step.sink ?? 0;
     }
+    this.sunk.now = this.sunk.goal;
+    this.fitCollider();
+    this.place();
     this.state = this.stage === stages.length ? 'gone' : 'damaged';
     if (this.state === 'damaged') { this.join(); return; }
     this.timer = this.def.rebuildDelay;
@@ -254,6 +270,7 @@ export class Destructible {
   step(player: { x: number; z: number }, wait = false, friends: readonly { x: number; z: number }[] = [], leads = true): void {
     this.sinceHit += STEP;
     if (this.state === 'whole') return;
+    this.sink();
     const far = (p: { x: number; z: number }) => this.nearestPoint(p.x, p.z).distance > MEND_DISTANCE;
     if (leads && this.state === 'damaged' && this.sinceHit > MEND_AFTER && far(player) && friends.every(far)) this.startRebuild(this.spot);
     if (this.state !== 'gone' && this.state !== 'rebuilding') return;
@@ -287,7 +304,32 @@ export class Destructible {
     if (angle > 1e-4) root.quaternion.premultiply(tilt.setFromAxisAngle(axis.set(z / angle, 0, -x / angle), angle));
     const squash = w.bounce * Math.exp(-w.time * 8) * Math.sin(w.time * 26 + 0.9) * 0.16;
     root.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
-    root.position.set(spot.x, groundHeight(spot.x, spot.z), spot.z);
+    this.place();
+  }
+
+  /** Puts it on the ground, or as deep in it as it has sunk. It leans and squashes around where it meets the ground. */
+  private place(): void {
+    const { root, spot } = this;
+    root.position.set(0, -this.sunk.now, 0).multiply(root.scale).applyQuaternion(root.quaternion);
+    root.position.x += spot.x;
+    root.position.y += groundHeight(spot.x, spot.z);
+    root.position.z += spot.z;
+  }
+
+  /** What is left falls until it stands on the ground again. */
+  private sink(): void {
+    const { sunk, spot, wobble } = this;
+    if (sunk.now >= sunk.goal) return;
+    sunk.speed += SINK_GRAVITY * STEP;
+    sunk.now += sunk.speed * STEP;
+    wobble.time = Math.min(wobble.time, 1); // it has to be drawn anew
+    if (sunk.now < sunk.goal) return;
+    sunk.now = sunk.goal;
+    sunk.speed = 0;
+    if (this.state !== 'damaged') return;
+    wobble.bounce = 0.8;
+    wobble.time = 0;
+    this.context.events.emit('settle', { x: spot.x, y: groundHeight(spot.x, spot.z), z: spot.z, size: this.radius, remote: sunk.remote });
   }
 
   /** Leaves out all of it when neither it nor its shadow is in the picture. In pieces, the shadow of each is left out by itself. */
@@ -317,14 +359,17 @@ export class Destructible {
     for (const [name, geometry] of Object.entries(stage.replace ?? {})) this.part(name).mesh.geometry = geometry;
     this.root.updateMatrixWorld(true);
     const loose = this.choose(stage, hit.x, y, hit.z), generation = (hit.generation ?? 0) + 1;
+    // A whole storey bursts outwards to all sides, away from what comes down in the middle of it.
+    const from = stage.sink ? { ...hit, x: this.spot.x, z: this.spot.z } : hit;
     const lost = stage.releaseFarthest ? loose.find((p) => p.def.name.startsWith(stage.releaseFarthest!)) : undefined;
     for (const part of loose) {
       part.attached = false;
       this.context.scene.attach(part.mesh); // keeps its place in the world
       part.mesh.scale.setScalar(1);
-      this.aimAway(part.mesh.position, part.def.shape, hit, stage.launch);
+      this.aimAway(part.mesh.position, part.def.shape, from, stage.launch);
       this.context.fragments.launch(part.mesh, { velocity, spin, lifetime: this.def.fragmentLifetime * random(0.88, 1), shape: part.def.shape, owner: this, generation });
     }
+    this.sunk.goal += stage.sink ?? 0;
     const { bits } = this.def;
     for (let i = 0; i < (stage.bricks ?? 0); i++) {
       outward.set(hit.x + hit.dirX * 0.5 + random(-0.3, 0.3), y + random(0.2, 0.7), hit.z + hit.dirZ * 0.5 + random(-0.3, 0.3));
@@ -451,7 +496,11 @@ export class Destructible {
     }
   }
 
-  private straighten(): void { const w = this.wobble; w.leanX = w.leanZ = w.leanToX = w.leanToZ = 0; }
+  private straighten(): void {
+    const w = this.wobble;
+    w.leanX = w.leanZ = w.leanToX = w.leanToZ = 0;
+    this.sunk.goal = this.sunk.now = this.sunk.speed = 0;
+  }
 
   private restore(spot: Spot): void {
     this.collectParts();
@@ -466,9 +515,16 @@ export class Destructible {
     this.render(0);
   }
 
+  /** As solid as what still stands. */
+  private fitCollider(): void {
+    const { size, stages } = this.def, { spot, height } = this;
+    if (stages.some((s) => s.sink)) this.collider.setHalfExtents({ x: size.x / 2, y: height / 2, z: size.z / 2 });
+    this.collider.setTranslation({ x: spot.x, y: height / 2, z: spot.z });
+  }
+
   private moveTo(spot: Spot): void {
     this.spot = spot;
-    this.collider.setTranslation({ x: spot.x, y: this.def.size.y / 2, z: spot.z });
+    this.fitCollider();
     this.collider.setRotation({ x: 0, y: Math.sin(spot.yaw / 2), z: 0, w: Math.cos(spot.yaw / 2) });
   }
 }

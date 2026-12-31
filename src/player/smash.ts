@@ -82,7 +82,11 @@ export class Smash {
 
     const timing = s[kind];
     this.aim = this.choose(x, z, player.heading);
-    if (this.aim) {
+    if (this.aim && this.aim.distance < 0.01) {
+      // He stands on top of it: straight ahead and down, without gliding anywhere.
+      this.aim.angle = player.heading;
+      this.glide.x = this.glide.z = 0;
+    } else if (this.aim) {
       const move = clamp(this.aim.distance - timing.reach, this.aim.target.isFragile ? 0 : -s.maxStepBack, s.maxLunge) / timing.impact;
       this.glide.x = Math.sin(this.aim.angle) * move;
       this.glide.z = Math.cos(this.aim.angle) * move;
@@ -103,7 +107,7 @@ export class Smash {
     if (!aim?.target.canBeHit) return;
     const p = aim.target.nearestPoint(player.position.x, player.position.z);
     if (aim.target.isFriend && p.distance > box.escape) return;
-    aim.target.hit({ x: p.x, z: p.z, dirX: Math.sin(aim.angle), dirZ: Math.cos(aim.angle), power: damage, source: 'fist' });
+    aim.target.hit({ x: p.x, z: p.z, dirX: Math.sin(aim.angle), dirZ: Math.cos(aim.angle), power: damage, source: 'fist', y: player.position.y });
   }
 
   private stepSlam(attack: Attack, player: Player): void {
@@ -117,15 +121,15 @@ export class Smash {
   private slam(attack: Attack, player: Player): void {
     attack.hitAt = attack.time;
     this.combo = 0;
-    const { x, z } = player.position;
-    this.events.emit('slam', { x, y: 0, z });
+    const { x, y, z } = player.position;
+    this.events.emit('slam', { x, y: Math.max(0, y), z });
     for (const target of [...this.targets, ...this.friends()]) {
       if (!target.canBeHit) continue;
       const p = target.nearestPoint(x, z);
       if (p.distance > (target.isFriend ? box.slamRadius : s.slam.radius)) continue;
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
       const dirX = d > 0.05 ? dx / d : Math.sin(player.heading), dirZ = d > 0.05 ? dz / d : Math.cos(player.heading);
-      target.hit({ x: p.x, z: p.z, dirX, dirZ, power: p.distance < s.slam.innerRadius ? 2 : 1, source: 'slam' });
+      target.hit({ x: p.x, z: p.z, dirX, dirZ, power: p.distance < s.slam.innerRadius ? 2 : 1, source: 'slam', y });
     }
   }
 

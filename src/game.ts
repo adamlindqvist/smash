@@ -176,6 +176,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     if (final || !me) freeze = final && strong ? tuning.smash.bigHitStop : tuning.smash.hitStop;
     camera.kick(dirX, dirZ, !final ? 0.45 : strong ? 1 : 0.65);
   });
+  events.on('settle', ({ x, z, remote }) => { if (!remote && Math.hypot(x - player.position.x, z - player.position.z) < 8) camera.kick(0, 0.7, 0.4); });
   events.on('land', ({ speed, remote }) => { if (speed > 8 && !remote) camera.kick(0, 0.6, 0.35); });
 
   function reset(): void {

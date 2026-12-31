@@ -28,7 +28,10 @@ const material: Record<ObjectKind, { hit: SoundName; broken: SoundName; pitch?: 
   logs: { hit: 'wood', broken: 'wood', pitch: 1.15 }, mushroom: { hit: 'clack', broken: 'clack', pitch: 0.7 }, sign: { hit: 'sticks', broken: 'sticks' },
   lighthouse: { hit: 'crash', broken: 'crumble', pitch: 0.9 }, kiosk: { hit: 'crash', broken: 'crumble', pitch: 1.15 }, palm: { hit: 'wood', broken: 'wood', pitch: 1.1, leaves: true },
   parasol: { hit: 'sticks', broken: 'sticks', pitch: 0.85 }, chair: { hit: 'sticks', broken: 'sticks', pitch: 1.1 }, castle: { hit: 'sand', broken: 'sand' }, bucket: { hit: 'clack', broken: 'clack', pitch: 0.75 },
-  boat: { hit: 'wood', broken: 'crash', pitch: 1.05 },
+  boat: { hit: 'wood', broken: 'crash', pitch: 1.05 }, tower: { hit: 'crumble', broken: 'crumble', pitch: 0.85 },
+  shop: { hit: 'crash', broken: 'crumble', pitch: 1.05 }, bus: { hit: 'hit', broken: 'crash', pitch: 0.85 }, signal: { hit: 'clang', broken: 'clang', pitch: 1.1 }, bin: { hit: 'clang', broken: 'clang', pitch: 1.35 },
+  crane: { hit: 'clang', broken: 'crash', pitch: 0.8 }, frame: { hit: 'crumble', broken: 'crumble', pitch: 0.95 }, pipes: { hit: 'hit', broken: 'crumble', pitch: 1.2 },
+  cone: { hit: 'clack', broken: 'clack', pitch: 0.9 }, barrier: { hit: 'sticks', broken: 'sticks', pitch: 0.95 },
 };
 
 const HEARING = 17;
@@ -85,6 +88,7 @@ export function attachAudio(events: Emitter, listener: Vec3Like): () => void {
   events.on('bounce', ({ strength, ...at }) => { play('boing', own(at) * (0.6 + 0.4 * strength), 0.85 + 0.25 * strength); if (strength > 0.6) speak(0.5, own(at), 'voiceWoo'); });
   events.on('ball', ({ strength, ...at }) => play('ball', near(at) * (0.35 + 0.65 * strength), 1.12 - 0.2 * strength));
   events.on('splash', ({ size, ...at }) => play('splash', near(at) * (0.35 + 0.65 * size), 1.25 - 0.35 * size));
+  events.on('settle', (at) => play('boom', own(at) * near(at) * 0.6, 0.85));
   events.on('rebuild', (at) => play('rebuild', near(at) * 0.9));
 
   const visibility = () => Howler.mute(document.hidden);

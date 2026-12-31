@@ -13,7 +13,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(problems).toEqual([]); });
 
 // He can start anywhere, but the bot seldom finds its way through a gap in a hedge by itself.
-for (const [place, x, z] of [['town', -4.2, -7.4], ['forest', -1.6, -24], ['beach', 24, 4]] as const) test(`stays within the frame budget during five minutes of wild play in the ${place}`, { tag: '@long' }, async ({ page }) => {
+for (const [place, x, z] of [['town', -4.2, -7.4], ['forest', -1.6, -24], ['beach', 24, 4], ['city', -27, 0.6], ['building site', -47.5, 11.2]] as const) test(`stays within the frame budget during five minutes of wild play in the ${place}`, { tag: '@long' }, async ({ page }) => {
   await page.goto('/?test');
   await ready(page);
   await page.evaluate(() => { window.__paused = true; });
@@ -44,7 +44,7 @@ test('prepares nothing in the middle of the game, where it would be felt as a je
     const count = () => [window.__smash!.programs, window.__smash!.textures] as const, frame = () => new Promise(requestAnimationFrame);
     await frame();
     const before = count();
-    for (const [x, z] of [[-4.2, -7.4], [-1.6, -24], [24, 4], [0, 14]] as const) {
+    for (const [x, z] of [[-4.2, -7.4], [-1.6, -24], [24, 4], [0, 14], [-27, 0.6], [-26, 14], [-47.5, 11.2]] as const) {
       window.__place!(x, z);
       for (let i = 0; i < 25; i++) { window.__fastForward!(0.2, true); await frame(); }
     }

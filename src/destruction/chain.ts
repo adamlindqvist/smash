@@ -17,9 +17,9 @@ export class ChainReactions {
     this.fragments.forEachDangerous(2.4, t.maxGeneration, (piece) => {
       if (this.pause > 0) return;
       for (const object of this.objects) {
-        const { spot, def, radius } = object, dx = piece.x - spot.x, dz = piece.z - spot.z;
+        const { spot, def, radius, height } = object, dx = piece.x - spot.x, dz = piece.z - spot.z;
         if (Math.abs(dx) > radius + 0.4 || Math.abs(dz) > radius + 0.4 || piece.owner === object || !object.canBeHit) continue;
-        if (piece.speed < def.toughness || piece.y > groundHeight(spot.x, spot.z) + def.size.y + 0.2) continue;
+        if (piece.speed < def.toughness || piece.y > groundHeight(spot.x, spot.z) + height + 0.2) continue;
         const p = object.nearestPoint(piece.x, piece.z), flat = Math.hypot(piece.vx, piece.vz);
         if (p.distance > 0.35 || flat < 0.5) continue;
         // Only what flies towards it counts, not what is on its way past.

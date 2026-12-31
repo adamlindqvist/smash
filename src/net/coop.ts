@@ -298,7 +298,7 @@ export class Coop {
       case 'hit': { const [, i, round, stage, x, z, dirX, dirZ, source] = h; objects[i]?.followHit(round, stage, { x, z, dirX, dirZ, source: SOURCES[source] ?? 'fist' }); break; }
       case 'rebuild': objects[h[1]]?.followRebuild(h[2], h[3]); break;
       case 'swing': events.emit('swing', { ...at, kind: ATTACKS[h[1]] ?? 'punch', remote: true }); break;
-      case 'slam': events.emit('slam', { ...at, y: 0, remote: true }); break;
+      case 'slam': events.emit('slam', { ...at, y: Math.max(0, at.y), remote: true }); break;
       case 'jump': footfall('jump', at, 0, true); break;
       case 'land': if (friend.land(h[1])) footfall('land', at, h[1], true); break;
       case 'bounce': trampolines.spring(h[1], h[2]); events.emit('bounce', { x: h[1], y: 0.3, z: h[2], strength: h[3], remote: true }); break;

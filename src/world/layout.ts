@@ -1,6 +1,6 @@
 import { clamp } from '../core/math';
 
-/** The town is 35 x 35 units, with a forest as wide and almost as deep to the north and a beach to the east. +x is east, +z is south, towards the camera. */
+/** The town is 35 x 35 units, with a forest as wide and almost as deep to the north, a beach to the east and a city as large to the west. +x is east, +z is south, towards the camera. */
 export const HALF_SIZE = 17.5;
 /** Hedges stand on this line. */
 export const HEDGE_LINE = 17;
@@ -10,6 +10,8 @@ export const FOREST_LINE = -49;
 export const opening = { x: -4.1, halfWidth: 1.9 };
 /** The gap in the eastern hedge, by the corner of the road, where the path to the beach goes through. */
 export const beachOpening = { z: 10.5, halfWidth: 1.9 };
+/** The western end of the city. It begins at the town's western hedge. */
+export const CITY_LINE = -52;
 export const LAWN_HEIGHT = 0.14;
 export const KERB_WIDTH = 0.4;
 
@@ -22,8 +24,22 @@ function toCentreLine(x: number, z: number): number {
   return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - loop.corner;
 }
 
-/** Distance to the edge of the road: negative on the asphalt, positive on kerbs and lawns. */
-export const roadDistance = (x: number, z: number) => Math.abs(toCentreLine(x, z)) - loop.halfWidth;
+/** Half the width of a street in the city: the same as the road in town, which the main street runs straight into. */
+export const STREET_HALF_WIDTH = loop.halfWidth;
+/** The two streets of the city cross here. */
+export const crossroads = { x: -34.5, z: loop.z };
+/** The gap in the western hedge where the main street goes through, pavements and all. */
+export const cityOpening = { z: loop.z, halfWidth: STREET_HALF_WIDTH + KERB_WIDTH };
+
+/** Distance to the edge of the city's streets: the main one from the road in town and westwards, and the one across it. */
+export function streetDistance(x: number, z: number): number {
+  const w = STREET_HALF_WIDTH, dx = x - (loop.x - loop.halfX), dz = Math.abs(z - crossroads.z) - w;
+  const main = Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0);
+  return Math.min(main, Math.abs(x - crossroads.x) - w);
+}
+
+/** Distance to the edge of the road: negative on the asphalt, positive on kerbs, pavements and lawns. */
+export const roadDistance = (x: number, z: number) => Math.min(Math.abs(toCentreLine(x, z)) - loop.halfWidth, streetDistance(x, z));
 
 type Point = readonly [x: number, z: number];
 
@@ -58,6 +74,7 @@ export const shoreline = (z: number) => 32 + 0.8 * Math.sin(z * 0.34) + 0.5 * Ma
 /** Distance from the water's edge, positive out at sea. */
 export const seaDistance = (x: number, z: number) => x - shoreline(z);
 export const isBeach = (x: number, z: number) => x > HEDGE_LINE && z >= -HEDGE_LINE;
+export const isCity = (x: number, z: number) => x < -HEDGE_LINE && z >= -HEDGE_LINE;
 export const isSea = (x: number, z: number) => isBeach(x, z) && seaDistance(x, z) > 0;
 
 /** A walk of planks across the sand, past the ice cream and up to the lighthouse. */
@@ -91,7 +108,7 @@ export function groundHeight(x: number, z: number): number {
   return LAWN_HEIGHT * t * t * (3 - 2 * t);
 }
 /** Like `groundHeight`, but on top of the lawn's studs and of the water: where flat effects are drawn. */
-export const surfaceHeight = (x: number, z: number) => isBeach(x, z) ? Math.max(groundHeight(x, z) + 0.02, WATER_LEVEL + 0.02) : groundHeight(x, z) + (roadDistance(x, z) > KERB_WIDTH && trailDistance(x, z) > 0 ? 0.09 : 0);
+export const surfaceHeight = (x: number, z: number) => isBeach(x, z) ? Math.max(groundHeight(x, z) + 0.02, WATER_LEVEL + 0.02) : isCity(x, z) ? groundHeight(x, z) + 0.02 : groundHeight(x, z) + (roadDistance(x, z) > KERB_WIDTH && trailDistance(x, z) > 0 ? 0.09 : 0);
 
 export interface PathPoint { x: number; z: number; yaw: number }
 
