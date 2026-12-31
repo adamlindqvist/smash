@@ -19,6 +19,8 @@ export interface GameEvents {
     /** Colours for the small debris, and how big the thing is. */
     bits: readonly number[]; radius: number;
   };
+  /** Somebody picked up a coin. */
+  coin: Whose & Vec3Like;
   /** Both fists into the ground. */
   slam: Whose & Vec3Like;
   /** Water shoots up here for a while. */

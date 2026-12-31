@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { coins } from '../../src/config/coins';
 
 const ready = (page: Page) => page.waitForFunction(() => document.body.classList.contains('ready'));
 const info = (page: Page) => page.evaluate(() => { const { geometries, textures, stats } = window.__smash!; return { geometries, textures, stats: stats! }; });
@@ -19,6 +20,21 @@ test('smashes the car to pieces with the button held, and it comes back', async 
   await page.keyboard.up('KeyF');
   expect((await info(page)).stats.fragments).toBeGreaterThan(12);
   await expect.poll(async () => (await info(page)).stats.states.gone ?? 0, { timeout: 12_000 }).toBe(0);
+});
+
+test('leaves coins behind, which are his once he has run over them', async ({ page }) => {
+  await page.evaluate(() => { window.__paused = true; });
+  const lying = () => page.evaluate(() => window.__coop!().coins);
+  await page.evaluate(() => { window.__smash!.input!.smashHeld = true; for (let i = 0; i < 100 && !window.__smash!.stats?.byKind.car; i++) window.__fastForward!(0.05); window.__smash!.input!.smashHeld = false; });
+  // Pieces may have broken more than the car.
+  const all = (await lying()).length + Number(await page.locator('.purse').textContent());
+  expect(all).toBeGreaterThanOrEqual(coins.car);
+  await page.evaluate(() => {
+    window.__fastForward!(1);
+    for (let i = 0; i < 20; i++) { const [next] = window.__coop!().coins; if (!next) break; window.__place!(next.x, next.z); window.__fastForward!(0.1); }
+  });
+  expect(await lying()).toEqual([]);
+  expect(Number(await page.locator('.purse').textContent())).toBeGreaterThanOrEqual(all);
 });
 
 /**

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { tuning } from '../src/config/tuning';
 import { Emitter, type GameEvents } from '../src/core/events';
-import { Destructible } from '../src/destruction/destructible';
+import { Destructible, type DestructionContext } from '../src/destruction/destructible';
 import { FragmentPool } from '../src/destruction/fragments';
 import { LooseBricks } from '../src/destruction/looseBricks';
 import type { DestructibleDef, Spot } from '../src/destruction/types';
@@ -24,7 +24,7 @@ export function setUp({ at, pad, ball: home, things = [] }: Options) {
   const scene = new THREE.Scene(), world = createPhysicsWorld(), events = new Emitter();
   addGroundColliders(world);
   const fragments = new FragmentPool(world, events), bricks = new LooseBricks(scene, materials, fragments, [0xffffff, ...things.flatMap((o) => [...o.def.bits])]);
-  const objects = things.map(({ def, spots }) => new Destructible({ scene, world, fragments, bricks, events, materials }, def, spots));
+  const context: DestructionContext = { scene, world, fragments, bricks, events, materials }, objects = things.map(({ def, spots }) => new Destructible(context, def, spots));
   const pads = new Trampolines(scene, world, materials, events, pad ? [{ x: pad[0], z: pad[1] }] : []);
   const ball = new Ball(scene, world, materials, events, home ? { x: home[0], z: home[1] } : { x: -14, z: 14 }, [0xff0000]);
   const player = new PlayerController(world), input = createInputState(), smash = new Smash([...objects, ball], events);
@@ -49,5 +49,5 @@ export function setUp({ at, pad, ball: home, things = [] }: Options) {
     }
     return false;
   };
-  return { scene, world, events, objects, player, input, smash, ball, heard, run, steer, walk, fragments };
+  return { scene, world, events, context, objects, player, input, smash, ball, heard, run, steer, walk, fragments };
 }

@@ -106,6 +106,38 @@ describe('several iPads', () => {
     expect(seen.every(Boolean)).toBe(true);
   });
 
+  it('see the same coins, which go to whoever gets there first', () => {
+    const pair = new Group(dice(6)), a = pair.town('a'), b = pair.town('b'), late = pair.town('c');
+    pair.enter('a'); pair.enter('b');
+    a.player.place(-9, 14); b.player.place(9, 14);
+    pair.run(0.5);
+    const house = a.objects.findIndex((o) => o.def.kind === 'house');
+    a.objects[house]!.hit({ x: a.objects[house]!.spot.x + 0.123456, z: a.objects[house]!.spot.z + 1.654321, dirX: 0, dirZ: -1, power: 9, source: 'fist' });
+    pair.run(1.5);
+    const lying = a.coins.places.map(({ x, z }) => [x, z]);
+    expect(lying.length).toBeGreaterThanOrEqual(5);
+    expect(b.coins.places.map(({ x, z }) => [x, z])).toEqual(lying);
+    expect([a.purse.mine, b.purse.mine]).toEqual([0, 0]);
+
+    // The one who did not smash it takes one of them.
+    b.player.place(lying[0]![0]!, lying[0]![1]!);
+    pair.run(0.5);
+    expect(b.purse.mine).toBeGreaterThan(0);
+    expect(a.coins.places.length).toBe(lying.length - b.purse.mine);
+    expect(a.coins.places.map(({ x, z }) => [x, z])).toEqual(b.coins.places.map(({ x, z }) => [x, z]));
+    const left = a.coins.places[0]!;
+    a.player.place(left.x, left.z);
+    pair.run(0.5);
+    expect(a.purse.mine).toBeGreaterThan(0);
+    expect(a.purse.mine + b.purse.mine + a.coins.places.length).toBe(lying.length);
+
+    // Somebody who comes later is told how many everybody has.
+    pair.enter('c');
+    pair.run(2);
+    expect(late.purse.theirs).toEqual({ a: a.purse.mine, b: b.purse.mine });
+    expect([a.purse.theirs.b, b.purse.theirs.a]).toEqual([b.purse.mine, a.purse.mine]);
+  });
+
   it('hand the ball over to whoever touches it', () => {
     const pair = new Group(dice(4)), a = pair.town('a'), b = pair.town('b');
     pair.enter('a'); pair.enter('b');
@@ -121,7 +153,7 @@ describe('several iPads', () => {
 
 describe('messages', () => {
   it('that make no sense are ignored', () => {
-    for (const bad of ['', '{', 'null', '7', '{"t":"s"}', '{"t":"s","c":1,"p":[1,2]}', '{"t":"s","c":1,"p":[0,0,0,0,0,0,0,null]}', '{"t":"w","o":[[1]],"b":[]}', '{"t":"x"}']) expect(read(bad), bad).toBeNull();
+    for (const bad of ['', '{', 'null', '7', '{"t":"s"}', '{"t":"s","c":1,"p":[1,2]}', '{"t":"s","c":1,"p":[0,0,0,0,0,0,0,null]}', '{"t":"w","o":[[1]],"b":[]}', '{"t":"s","c":1,"p":[0,0,0,0,0,0,0,1],"n":"7"}', '{"t":"x"}']) expect(read(bad), bad).toBeNull();
     expect(read('{"t":"s","c":1,"p":[0,0,0,0,0,0,0,1]}')).not.toBeNull();
   });
 

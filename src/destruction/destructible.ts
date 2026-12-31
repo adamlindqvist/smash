@@ -54,6 +54,8 @@ export interface DestructionContext {
   /** For keeping two iPads alike: called when something here is hit or begins to be rebuilt, but not when it follows the other iPad. */
   onHit?: (object: Destructible, hit: Hit) => void;
   onRebuild?: (object: Destructible) => void;
+  /** Called when something falls apart, whoever did it. */
+  onSmashed?: (object: Destructible, hit: Hit) => void;
 }
 
 /** Leaves the places of everything in it alone for as long as nothing in it moves, which for most things is nearly always. */
@@ -193,10 +195,14 @@ export class Destructible {
     this.context.events.emit('impact', {
       point: { x: hit.x, y, z: hit.z }, dirX: hit.dirX, dirZ: hit.dirZ, final: last, source: hit.source, remote: hit.remote, kind: this.def.kind, bits: this.def.bits, radius: this.radius,
     });
+    if (last) this.context.onSmashed?.(this, hit);
     if (!hit.remote) this.context.onHit?.(this, hit);
     if (last && this.def.fountain) this.context.events.emit('fountain', { x: this.spot.x, y: groundHeight(this.spot.x, this.spot.z) + 0.15, z: this.spot.z, seconds: this.def.fountain });
     return true;
   }
+
+  /** Everywhere it can stand. */
+  get places(): readonly Spot[] { return this.spots; }
 
   /** Where it stands, as a number that means the same on both iPads. */
   get spotIndex(): number { return this.spots.indexOf(this.spot); }

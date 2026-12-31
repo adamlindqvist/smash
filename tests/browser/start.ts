@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { tuning } from '../../src/config/tuning';
 
 export const ready = (page: Page) => page.waitForFunction(() => document.body.classList.contains('ready'));
 
@@ -8,3 +9,22 @@ export async function playLocal(page: Page): Promise<void> {
   await ready(page);
   await page.getByRole('button', { name: 'Spela lokalt' }).click();
 }
+
+/** Runs to the nearest coin, again and again, until this player has picked one up. */
+export async function pickUpCoin(page: Page): Promise<void> {
+  await page.evaluate(async (yaw) => {
+    const { move } = window.__smash!.input!, purse = () => document.querySelector('.purse')!.textContent, before = purse();
+    for (let end = Date.now() + 20_000; purse() === before && Date.now() < end; await new Promise(requestAnimationFrame)) {
+      const at = window.__smash!.focus, far = (k: { x: number; z: number }) => Math.hypot(k.x - at.x, k.z - at.z);
+      const coin = window.__coop!().coins.sort((a, b) => far(a) - far(b))[0];
+      if (!coin) break;
+      const dx = (coin.x - at.x) / (far(coin) || 1), dz = (coin.z - at.z) / (far(coin) || 1);
+      move.x = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+      move.y = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
+    }
+    move.x = move.y = 0;
+  }, tuning.camera.yaw);
+}
+
+/** How many coins lie on the ground. */
+export const coinsLying = (page: Page) => page.evaluate(() => window.__coop!().coins.length);

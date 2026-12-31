@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { cameraOffset } from '../camera/cameraOffset';
+import { palette } from '../config/palette';
 import type { Emitter } from '../core/events';
 import type { ObjectKind } from '../destruction/types';
 import type { FragmentPool } from '../destruction/fragments';
@@ -62,6 +63,7 @@ export class FxSystem {
         this.dust.puff(p.x + dirX * 0.5 + Math.cos(a) * reach, floor, p.z + dirZ * 0.5 + Math.sin(a) * reach, kind === 'house' ? 0.38 : final && !small ? 0.3 : 0.22, Math.cos(a) * speed, Math.sin(a) * speed);
       }
     });
+    events.on('coin', ({ x, y, z }) => this.debris.throw(4, x, y, z, 0, 0, 0.6, surfaceHeight(x, z), [palette.coin, palette.coinLight]));
     events.on('slam', ({ x, z }) => {
       const floor = surfaceHeight(x, z);
       this.bursts.show(x, floor + 0.35, z, 1.7, false);

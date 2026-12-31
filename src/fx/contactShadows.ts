@@ -19,6 +19,8 @@ function softSquare(): THREE.Texture {
 }
 
 const SPREAD = 0.42;
+/** So many coins at most get a shadow. */
+const COINS = 60;
 
 /**
  * The soft darkness right under things, where hardly any light gets in. It makes them stand on the ground
@@ -33,9 +35,9 @@ export class ContactShadows {
   private readonly at = new THREE.Vector3();
   private readonly size = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene, private readonly objects: readonly Destructible[], private readonly balls: readonly Ball[] = [], private readonly mats: readonly { x: number; z: number }[] = []) {
+  constructor(scene: THREE.Scene, private readonly objects: readonly Destructible[], private readonly balls: readonly Ball[] = [], private readonly mats: readonly { x: number; z: number }[] = [], private readonly coins: { readonly places: readonly { x: number; z: number }[] } = { places: [] }) {
     const material = new THREE.MeshBasicMaterial({ map: softSquare(), color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, objects.length + balls.length + mats.length + PLACES);
+    this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, objects.length + balls.length + mats.length + PLACES + COINS);
     this.last = objects.map(() => ({ spot: null, grounded: 0 }));
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -58,6 +60,9 @@ export class ContactShadows {
     this.balls.forEach(({ position, presence }, i) => this.put(this.objects.length + 1 + i, position.x, position.z, 0, 0.45, 0.45, presence));
     // Trampolines are so low that this is all the shadow they need.
     this.mats.forEach(({ x, z }, i) => this.put(this.objects.length + 1 + this.balls.length + i, x, z, 0, 1.15, 1.15, 1));
+    const first = this.objects.length + this.balls.length + this.mats.length + PLACES, { places } = this.coins, count = Math.min(COINS, places.length);
+    for (let i = 0; i < count; i++) this.put(first + i, places[i]!.x, places[i]!.z, 0, 0.02, 0.02, 0.85);
+    this.mesh.count = first + count;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 

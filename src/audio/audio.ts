@@ -14,6 +14,7 @@ const catalogue = {
   land: { volume: 0.7, gap: 100 }, step: { volume: 0.2, gap: 90 }, jump: { volume: 0.3, gap: 100 },
   sand: { volume: 0.8, gap: 90 }, splash: { volume: 0.5, gap: 110 }, boing: { volume: 0.7, gap: 90 }, ball: { volume: 0.6, gap: 90 },
   clack: { volume: 0.28, gap: 60 }, rebuild: { volume: 0.4, gap: 300 },
+  coin: { volume: 0.42, gap: 70 },
   voiceHa: { volume: 0.5, gap: 900 }, voiceHuh: { volume: 0.5, gap: 900 }, voiceWoo: { volume: 0.5, gap: 1500 },
 } as const;
 type SoundName = keyof typeof catalogue;
@@ -68,6 +69,7 @@ export function attachAudio(events: Emitter, listener: Vec3Like): () => void {
     play(final ? broken : hit, loud * (final ? 1 : 0.7), pitch);
     if (leaves) play('leaves', loud);
   });
+  events.on('coin', (at) => play('coin', own(at)));
   events.on('slam', (at) => { play('boom', own(at)); speak(0.4, own(at), 'voiceWoo'); });
   events.on('fountain', (at) => play('water', near(at)));
   events.on('land', ({ speed, ...at }) => play('land', own(at) * clamp(speed / 12, 0.3, 1)));

@@ -12,6 +12,7 @@ import { PlayerController } from '../src/player/controller';
 import { Friend } from '../src/player/friend';
 import { Smash } from '../src/player/smash';
 import { Ball } from '../src/toys/ball';
+import { LooseCoins } from '../src/toys/coins';
 import { Trampolines } from '../src/toys/trampoline';
 import { addGroundColliders } from '../src/world/bounds';
 import { planTown } from '../src/world/town';
@@ -77,10 +78,15 @@ export class Group {
     const balls = plan.toys.balls.map((b) => new Ball(scene, world, materials, events, b, b.colors)), trampolines = new Trampolines(scene, world, materials, events, plan.toys.trampolines);
     const player = new PlayerController(world), smash = new Smash([...objects, ...balls], events), input = createInputState();
     const clock = () => pair.now + ahead;
-    const coop = new Coop(wire, 'same', { context, objects, balls, trampolines, player, smash, events, spare: [], newFriend: () => new Friend(scene, materials.plastic), footfall() {}, onJoined() {} }, clock);
+    const purse = { mine: 0, theirs: {} as Record<string, number> };
+    events.on('coin', ({ remote }) => { if (!remote) purse.mine++; });
+    const coins = new LooseCoins(scene, materials, events, objects, plan.toys.trampolines);
+    context.onSmashed = (object, hit) => coins.drop(object, hit);
+    const coop = new Coop(wire, 'same', { context, objects, balls, trampolines, player, smash, events, spare: [], newFriend: () => new Friend(scene, materials.plastic), footfall() {}, onJoined() {}, coins: () => purse.mine, onCoins: (from, n) => { purse.theirs[from] = n; }, takeCoin: (...coin) => coins.take(...coin) }, clock);
+    coins.onTaken = (...coin) => coop.tookCoin(...coin);
     world.step();
     const town = {
-      id, wire, members: [] as Member[], objects, balls, player, input, coop, events,
+      id, wire, members: [] as Member[], objects, balls, player, input, coop, events, purse, coins,
       condition: () => objects.map((o) => `${o.round}.${o.state === 'rebuilding' ? 0 : o.stage}.${o.spotIndex}`).join(' '),
       step() {
         coop.update(clock());
@@ -88,6 +94,7 @@ export class Group {
         smash.step(input, player); player.step(input, smash.drive); world.step();
         fragments.step(player, ...company);
         chain.step();
+        coins.step(player);
         for (const ball of balls) ball.step(player, objects, company);
         let rebuilding = objects.filter((o) => o.state === 'rebuilding').length;
         for (const o of objects) { const before = o.state; o.step(player.position, rebuilding >= 2, places, leads); if (before === 'gone' && o.state === 'rebuilding') rebuilding++; }

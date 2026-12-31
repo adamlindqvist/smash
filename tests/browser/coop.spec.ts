@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { budget } from '../../src/config/quality';
-import { ready } from './start';
+import { coinsLying, pickUpCoin, ready } from './start';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -42,6 +42,13 @@ test('two iPads meet, pick colours and smash the same town', async ({ browser })
   await b.keyboard.up('KeyD');
   await expect.poll(async () => { const [p, q] = [await coop(a), await coop(b)]; return p.condition === q.condition && /[1-9]\.\d+( |$)/.test(p.condition); }).toBe(true);
   await expect.poll(async () => { const [p, q] = [await coop(a), await coop(b)]; return Math.hypot(p.friends[0]!.x - q.at.x, p.friends[0]!.z - q.at.z); }).toBeLessThan(0.05);
+
+  // The same coins lie in both towns. One smashed, the other picks up, and both see the same numbers.
+  await pickUpCoin(b);
+  const counts = (page: Page) => page.locator('.company .count').allTextContents(), purse = (page: Page) => page.locator('.purse').textContent();
+  await expect.poll(async () => { const [p, q] = [await counts(a), await counts(b)]; return p.length === 2 && p.join() === q.join() && p.sort().join() === [await purse(a), await purse(b)].sort().join(); }).toBe(true);
+  expect(Number(await purse(b))).toBeGreaterThan(0);
+  await expect.poll(async () => (await coinsLying(a)) === (await coinsLying(b))).toBe(true);
 
   // One goes home: the other plays on. When he comes back he finds the town as it is.
   await a.locator('.home').hover();

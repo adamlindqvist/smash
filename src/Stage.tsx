@@ -47,7 +47,7 @@ function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: 
   const unsubscribe = useSettings.subscribe(applyQuality);
   const forgetSession = useSession.subscribe(({ look, screen }, before) => {
     view.setLook(looks[look]);
-    if (screen !== 'playing' && before.screen === 'playing') view.reset(); // the next round begins in a whole town
+    if (screen !== 'playing' && before.screen === 'playing') view.newRound(); // begins in a whole town
   });
   const bot = new Bot(input), settings = useSettings.getState;
   const adaptive = params.has('quality') || params.has('test') ? null : new AdaptiveQuality(() => settings().quality, (q) => settings().setQuality(q));
