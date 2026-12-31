@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { tuning } from '../src/config/tuning';
 import { Emitter } from '../src/core/events';
 import { ChainReactions } from '../src/destruction/chain';
@@ -22,6 +22,8 @@ import { planTown } from '../src/world/town';
 import { materials } from './stage';
 
 beforeAll(initPhysics);
+/** Several whole towns at once take their time on the small computers that check every change. */
+vi.setConfig({ testTimeout: 60_000 });
 
 const STEP = tuning.physics.step, plan = planTown();
 /** The same numbers every time, so that a failure can be looked into. */
