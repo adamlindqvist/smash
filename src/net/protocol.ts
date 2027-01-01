@@ -2,7 +2,7 @@ import type { AttackKind, HitSource } from '../core/events';
 import type { Placement, Toys } from '../world/town';
 
 /** Raise this when the messages below change. */
-const VERSION = 3;
+const VERSION = 6;
 
 export const ATTACKS = ['punch', 'overhead', 'slam'] as const satisfies readonly AttackKind[];
 export const SOURCES = ['fist', 'slam', 'run', 'ball', 'chain'] as const satisfies readonly HitSource[];
@@ -27,11 +27,20 @@ export type Happening =
   /** I boxed somebody (his `since`) in that direction, hard (1) or not (0). It is for him to say when he has had enough. */
   | ['box', whom: number, dirX: number, dirZ: number, strong: number]
   /** I had had enough and hopped, and dropped coins that landed at x, z, x, z ... The number tells them from those I drop another time. */
-  | ['boxed', drop: number, ...places: number[]];
+  | ['boxed', drop: number, ...places: number[]]
+  /** Hide and seek: I crept into this object or out of it (0), or giggle in there so that it shakes (1). */
+  | ['rustle', object: number, giggle: number]
+  /** I hid, and was found. */
+  | ['found'];
+
+/** Hide and seek as I know it: how many rounds there have been, how far this one has come, who seeks (his `since`), in which zone, which one it is of how many that follow on one another, and milliseconds left of the phase. */
+export type RoundState = [n: number, phase: number, seeker: number, zone: number, turn: number, turns: number, left: number];
+/** My part in it: the latest round I know of, whether I want to play another (1 or 0), my role, and which object I am in (-1 for none). */
+export type PartState = [n: number, eager: number, role: number, inside: number];
 
 export type Message =
   /** How things are with me, `c` milliseconds on my clock, how many coins I have if any, and what has happened since last time. */
-  | { t: 's'; c: number; p: Body; n?: number; a?: Blow; b?: BallState[]; e?: Happening[] }
+  | { t: 's'; c: number; p: Body; n?: number; a?: Blow; b?: BallState[]; e?: Happening[]; r?: RoundState; h?: PartState }
   /** The whole town, for the one who just came. The second time, a moment later, only what he has missed counts. */
   | { t: 'w'; to: string; again: number; o: ObjectState[]; b: BallState[] };
 
@@ -48,6 +57,7 @@ export function read(text: string): Message | null {
   if (!m || typeof m !== 'object' || !Object.values(m).every(sound)) return null;
   if (m.t === 'w') return Array.isArray(m.o) && lists(m.o, 4) && Array.isArray(m.b) && lists(m.b, 9) ? m : null;
   if (m.t !== 's' || typeof m.c !== 'number' || !lists([m.p], 8) || !['undefined', 'number'].includes(typeof m.n) || !lists(m.b, 9)) return null;
+  if (!lists(m.r && [m.r], 7) || !lists(m.h && [m.h], 4)) return null;
   return (m.a === undefined || m.a.length === 5) && (m.e === undefined || (Array.isArray(m.e) && m.e.every(Array.isArray))) ? m : null;
 }
 

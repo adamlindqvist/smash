@@ -52,6 +52,8 @@ export class Friend implements Target {
   heading = 0;
   /** In town, and heard from. */
   here = false;
+  /** Sits inside something, in hide and seek, where nobody can see him. */
+  tucked = false;
   /** Seconds left during which he cannot be boxed. */
   shield = 0;
   onStep: (() => void) | null = null;
@@ -79,7 +81,7 @@ export class Friend implements Target {
 
   setLook(look: LookName): void { this.buster.setLook(looks[look]); }
 
-  leave(): void { this.here = false; this.hop = null; this.buster.mesh.visible = false; }
+  leave(): void { this.here = this.tucked = false; this.hop = null; this.buster.mesh.visible = false; }
 
   get canBeHit(): boolean { return this.here && this.shield <= 0 && this.position.y < tuning.box.height; }
   nearestPoint(x: number, z: number): { x: number; z: number; distance: number } {
@@ -131,7 +133,7 @@ export class Friend implements Target {
   /** `ground` is how high it is at a place. */
   render(dt: number, ground: (x: number, z: number) => number, focus: { x: number; z: number }): void {
     const { mesh } = this.buster, { motion } = this, grounded = motion.grounded, { x, y, z } = this.hopOn(dt) ?? this.position;
-    mesh.visible = this.here && !blinksOut(this.shield) && Math.hypot(x - focus.x, z - focus.z) < IN_VIEW;
+    mesh.visible = this.here && !this.tucked && !blinksOut(this.shield) && Math.hypot(x - focus.x, z - focus.z) < IN_VIEW;
     if (!this.here) return;
     mesh.position.set(x, y + ground(x, z), z);
     mesh.renderOrder = this.animator.reeling ? DRAW_ORDER.boxed : DRAW_ORDER.buster;

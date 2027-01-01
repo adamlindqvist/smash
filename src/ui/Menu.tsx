@@ -7,7 +7,7 @@ import { TapButton } from './TapButton';
 import './menu.css';
 
 const files = import.meta.glob<string>('./portraits/*.webp', { eager: true, import: 'default', query: '?url' });
-const Portrait = ({ look }: { look: LookName }) => <img className="portrait" src={files[`./portraits/${look}.webp`]} alt="" draggable={false} />;
+export const Portrait = ({ look }: { look: LookName }) => <img className="portrait" src={files[`./portraits/${look}.webp`]} alt="" draggable={false} />;
 
 const NAMES: Record<LookName, string> = { green: 'Grön', blue: 'Blå', red: 'Röd', purple: 'Lila', yellow: 'Gul', pink: 'Rosa' };
 

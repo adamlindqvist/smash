@@ -23,6 +23,12 @@ export interface GameEvents {
   coin: Whose & Vec3Like;
   /** Somebody boxed somebody, who is here. `strong` for more than an ordinary punch, `final` when he has had enough and hops, `me` when it was this player who got it. */
   box: Whose & Vec3Like & { dirX: number; dirZ: number; strong: boolean; final: boolean; me?: boolean };
+  /** Hide and seek: somebody crept into something or out of it, or giggles in there. */
+  rustle: Whose & Vec3Like & { giggle: boolean };
+  /** Hide and seek: somebody was found, who was here. `who` follows him as he flies. */
+  found: Whose & Vec3Like & { who: Vec3Like };
+  /** Hide and seek: now somebody comes looking, or now it is over. */
+  round: { over: boolean };
   /** That coin has leapt up over the head of whoever took it, and glitters there. */
   glitter: Vec3Like;
   /** Both fists into the ground. */

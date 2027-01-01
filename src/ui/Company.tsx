@@ -1,9 +1,11 @@
 import type { CSSProperties } from 'react';
 import { looks } from '../character/looks';
 import { useScore } from '../config/score';
+import { PHASE, ROLE, useSeek } from '../config/seek';
 import { useSession } from '../config/session';
 import { useLink } from '../net/link';
 import { link } from '../net/multiplayer';
+import { Magnifier } from './Seek';
 import './menu.css';
 
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
@@ -15,6 +17,7 @@ const Count = ({ of: coins }: { of: number | undefined }) => (coins === undefine
 export function Company() {
   const together = useSession((s) => s.screen === 'looks' || (s.screen === 'playing' && s.mode === 'multiplayer')), playing = useSession((s) => s.screen === 'playing');
   const { status, members } = useLink(), { mine, theirs } = useScore();
+  const seek = useSeek(), live = playing && (seek.phase === PHASE.hide || seek.phase === PHASE.seek), hides = (since: number) => seek.players.some((p) => p.since === since && p.role === ROLE.hiding);
   if (!together) return null;
   const me = members.find((m) => m.id === link.id), players = members.filter((m) => m.look), place = playing ? 'company beside-home' : 'company';
   if (status !== 'open' || !me) return (
@@ -31,7 +34,11 @@ export function Company() {
       {players.map((m) => (
         // Hollow: he has another version of the game and cannot be seen.
         <span key={m.id} className="player">
-          <span className={me.look && m.world !== me.world ? 'dot apart' : m === me ? 'dot me' : 'dot'} style={{ '--skin': hex(looks[m.look!].skin) } as CSSProperties} />
+          <span
+            className={`${me.look && m.world !== me.world ? 'dot apart' : m === me ? 'dot me' : 'dot'}${live ? (hides(m.since) ? ' hides' : ' seeks') : ''}`} style={{ '--skin': hex(looks[m.look!].skin) } as CSSProperties}
+          >
+            {live && !hides(m.since) && <svg viewBox="0 0 100 100"><Magnifier /></svg>}
+          </span>
           {playing && <Count of={m === me ? mine : theirs[m.id]} />}
         </span>
       ))}

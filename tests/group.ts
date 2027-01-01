@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { NO_SEEK } from '../src/config/seek';
 import { tuning } from '../src/config/tuning';
 import { Emitter } from '../src/core/events';
 import { ChainReactions } from '../src/destruction/chain';
@@ -82,15 +83,16 @@ export class Group {
     events.on('coin', ({ remote }) => { if (!remote) purse.mine++; });
     const coins = new LooseCoins(scene, materials, events, objects, plan.toys.trampolines);
     context.onSmashed = (object, hit) => coins.drop(object, hit);
-    const coop = new Coop(wire, 'same', { context, objects, balls, trampolines, player, smash, events, spare: [], newFriend: () => new Friend(scene, materials.plastic), footfall() {}, onJoined() {}, coins: () => purse.mine, onCoins: (from, n) => { purse.theirs[from] = n; }, takeCoin: (...coin) => coins.take(...coin), dropCoins(owner, drop, most) { const places = coins.spill(owner, drop, player.position, Math.min(most, purse.mine)); purse.mine -= places.length; return places; }, coinsDropped: (...drop) => coins.spilled(...drop) }, clock);
+    const coop = new Coop(wire, 'same', { context, objects, balls, trampolines, player, smash, events, spare: [], newFriend: () => new Friend(scene, materials.plastic), footfall() {}, onJoined() {}, onMoved() {}, onSeek: (view) => { town.view = view; }, coins: () => purse.mine, onCoins: (from, n) => { purse.theirs[from] = n; }, takeCoin: (...coin) => coins.take(...coin), dropCoins(owner, drop, most) { const places = coins.spill(owner, drop, player.position, Math.min(most, purse.mine)); purse.mine -= places.length; return places; }, coinsDropped: (...drop) => coins.spilled(...drop) }, clock);
     coins.onTaken = (...coin) => coop.tookCoin(...coin);
     world.step();
     const town = {
-      id, wire, scene, members: [] as Member[], objects, balls, player, input, coop, events, purse, coins,
+      id, wire, scene, view: NO_SEEK, members: [] as Member[], objects, balls, player, input, coop, events, purse, coins,
       condition: () => objects.map((o) => `${o.round}.${o.state === 'rebuilding' ? 0 : o.stage}.${o.spotIndex}`).join(' '),
       step() {
         coop.update(clock());
         const company = coop.friends, places = company.map((f) => f.position), { leads } = coop;
+        coop.seek.step(input);
         smash.step(input, player); player.step(input, smash.drive); world.step();
         fragments.step(player, ...company);
         chain.step();

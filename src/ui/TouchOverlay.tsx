@@ -1,7 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { PHASE, ROLE, useSeek } from '../config/seek';
 import type { InputState } from '../input/inputState';
 import { TouchControls } from '../input/touch';
 import { touchLayout, type Circle } from '../input/touchLayout';
+import { Peek } from './Seek';
 import './ui.css';
 
 function place(element: HTMLElement, { x, y }: { x: number; y: number }, r?: number): void {
@@ -9,10 +11,49 @@ function place(element: HTMLElement, { x, y }: { x: number; y: number }, r?: num
   if (r !== undefined) element.style.width = element.style.height = `${r * 2}px`;
 }
 
-/** Joystick and buttons. Rendered by React once; every touch updates the elements directly. */
+/** A face that cannot keep from laughing. */
+const Giggle = () => (
+  <g fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="50" cy="50" r="29" fill="#ffcf14" />
+    <path d="m34 46 6-6 6 6M54 46l6-6 6 6" stroke="#15181c" strokeWidth="4.500" />
+    <path d="M36 55h28a14 14 0 0 1-28 0Z" fill="#fff" stroke="#15181c" strokeWidth="4" />
+    <path d="M11 38v24M89 38v24" />
+  </g>
+);
+
+/** What the big button is for while this player hides; nothing while it is for smashing. */
+function useHiding(): { 'data-use'?: 'creep' | 'giggle'; 'data-near'?: boolean } {
+  const hides = useSeek((s) => s.role === ROLE.hiding && (s.phase === PHASE.hide || s.phase === PHASE.seek)), near = useSeek((s) => s.near), tucked = useSeek((s) => s.tucked);
+  return hides ? { 'data-use': tucked ? 'giggle' : 'creep', 'data-near': near } : {};
+}
+const HidePicture = ({ use }: { use: 'creep' | 'giggle' }) => <svg viewBox="0 0 100 100" aria-hidden>{use === 'giggle' ? <Giggle /> : <Peek />}</svg>;
+
+/** For computers, which have no other buttons: the same one in the same place, but only while this player hides. */
+export function HideButton({ input }: { input: InputState }) {
+  const hiding = useHiding(), use = hiding['data-use'], [size, setSize] = useState([window.innerWidth, window.innerHeight] as const);
+  useEffect(() => {
+    const measure = () => setSize([window.innerWidth, window.innerHeight]);
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+  if (!use) return null;
+  const { x, y, r } = touchLayout(...size, { top: 0, right: 0, bottom: 0, left: 0 }).smash;
+  return (
+    <button
+      type="button" tabIndex={-1} className="button smash hide-button" aria-label={use === 'giggle' ? 'Fnissa' : 'Göm dig'} {...hiding} style={{ left: x, top: y, width: 2 * r, height: 2 * r }}
+      onMouseDown={(e) => e.preventDefault()} // or the space bar would press it again instead of making him jump
+      onClick={() => { input.smashPressed = true; }}
+    >
+      <HidePicture use={use} />
+    </button>
+  );
+}
+
+/** Joystick and buttons. Rendered by React when the big one gets another use, in hide and seek; every touch updates the elements directly. */
 export function TouchOverlay({ input }: { input: InputState }) {
   const layer = useRef<HTMLDivElement>(null);
   const base = useRef<HTMLDivElement>(null), thumb = useRef<HTMLDivElement>(null);
+  const hiding = useHiding(), use = hiding['data-use'];
   const smash = useRef<HTMLDivElement>(null), jump = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -67,8 +108,8 @@ export function TouchOverlay({ input }: { input: InputState }) {
           <path d="M61 27 89 60H73.500V94H48.500V60H33Z" fill="#fff" stroke="#fff" strokeWidth="7" strokeLinejoin="round" />
         </svg>
       </div>
-      <div className="button smash" ref={smash}>
-        <svg viewBox="0 0 216 216" aria-label="Smash">
+      <div className="button smash" ref={smash} {...hiding}>
+        {use ? <HidePicture use={use} /> : <svg viewBox="0 0 216 216" aria-label="Smash">
           <g transform="rotate(20 108 108) translate(4 2)" strokeLinejoin="round" strokeLinecap="round">
             <g fill="#fff" stroke="#4f9a07" strokeWidth="9" paintOrder="stroke">
               <rect x="58" y="43" width="25" height="58" rx="11" />
@@ -79,7 +120,7 @@ export function TouchOverlay({ input }: { input: InputState }) {
             </g>
             <path d="M66 100h38q11 0 11 9t-11 9H88" fill="none" stroke="#4f9a07" strokeWidth="6" />
           </g>
-        </svg>
+        </svg>}
       </div>
     </div>
   );

@@ -79,6 +79,28 @@ export const tuning = {
     hopSpeed: 4.5,
     hopTime: 0.5,
   },
+  /** Hide and seek. All times in seconds. */
+  seek: {
+    /** About this many are played one after the other when everybody has asked for it: as many as it takes for all to seek equally often. */
+    rounds: 4,
+    /** It is shown who seeks, and drawn where; then the others hide while he keeps his eyes shut. */
+    drawTime: 3.8,
+    hideTime: 15,
+    seekTime: 60,
+    cheerTime: 4.5,
+    /** How far away, from his middle to the surface, something can be for him to creep into it. */
+    reach: 2.2,
+    /** Between two giggles from the same player. */
+    giggleGap: 0.8,
+    /** Whoever is found flies this high out of his hiding place, for this long, and turns around this many times on the way. */
+    leap: { height: 2.8, time: 0.75, turns: 2 },
+    /** Coins for the seeker for everybody who is found, and for whoever never is. */
+    foundCoins: 10,
+    unfoundCoins: 10,
+    /** Hidden players giggle by themselves when somebody has been seeking for this long, and then this often. Never, for now: it is meant to be hard. */
+    hintAfter: Infinity,
+    hintEvery: 8,
+  },
   /** Run onto it and he flies. Heights in units; an ordinary jump is 1.6. */
   trampoline: { radius: 1.05, height: 3.5, slamHeight: 4.7, dwell: 0.1, dip: 0.2, fading: 0.72 },
   ball: {

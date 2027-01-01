@@ -11,8 +11,9 @@ import { HomeButton } from './ui/HomeButton';
 import { Menu } from './ui/Menu';
 import { Purse } from './ui/Purse';
 import { ReloadButton } from './ui/ReloadButton';
+import { Seek } from './ui/Seek';
 import { RotateHint } from './ui/RotateHint';
-import { TouchOverlay } from './ui/TouchOverlay';
+import { HideButton, TouchOverlay } from './ui/TouchOverlay';
 
 const { fov, near, far } = tuning.camera;
 const params = new URLSearchParams(location.search);
@@ -32,6 +33,8 @@ export function App() {
         <Stage input={input} />
       </Canvas>
       {hasTouch && playing && <TouchOverlay input={input} />}
+      {!hasTouch && playing && <HideButton input={input} />}
+      <Seek input={input} />
       <HomeButton />
       <Company />
       <Purse />

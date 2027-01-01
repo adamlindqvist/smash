@@ -1,0 +1,94 @@
+/* Between the coins and those who are in town. */
+.seek-button, .seek-time { position: fixed; z-index: 6; top: calc(env(safe-area-inset-top) + 16px); left: clamp(190px, 38vw, 480px); height: 68px; }
+
+.seek-button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 16px 0 6px;
+  border: 4px solid #fff;
+  border-radius: 34px;
+  background: radial-gradient(circle at 30% 20%, #b48bf0, #8a55d8 55%, #7340c2);
+  box-shadow: 0 4px 12px rgb(20 28 50 / 40%);
+  touch-action: none;
+  cursor: pointer;
+  scale: 1;
+  transition: scale 160ms cubic-bezier(0.34, 1.7, 0.6, 1);
+}
+.seek-button:active { scale: 0.94; transition-duration: 40ms; }
+.seek-button:focus-visible { outline: 5px solid #ffcf14; outline-offset: 4px; }
+.seek-button svg { width: 58px; height: 58px; pointer-events: none; }
+.seek-button .dot { pointer-events: none; transition: scale 200ms cubic-bezier(0.34, 1.7, 0.6, 1); }
+/* He has not asked for it yet. */
+.seek-button .absent { background: rgb(255 255 255 / 18%); border-color: var(--skin); scale: 0.72; }
+.seek-button.eager { border-color: #ffcf14; }
+/* The others are waiting for this player. */
+/* Only the picture moves: a button that does is hard to hit. */
+.seek-button.waiting svg { animation: beckon 0.7s ease-in-out infinite alternate; }
+@keyframes beckon { from { scale: 1; } to { scale: 1.16; } }
+
+.seek-draw, .seek-blind {
+  position: fixed;
+  inset: 0;
+  height: var(--screen-height);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: min(6vw, 70px);
+  touch-action: none;
+  background: radial-gradient(circle at 50% 45%, #a77cec, #5b2fa6);
+}
+
+.wheel, .face { position: relative; width: min(36vw, 60vh, 380px); aspect-ratio: 1; border: 8px solid #fff; border-radius: 50%; background: #e9f6ff; box-shadow: 0 10px 26px rgb(20 28 50 / 40%); }
+.wheel .portrait, .face .portrait { position: relative; }
+.wheel.waiting { visibility: hidden; }
+.wheel.done { border-color: #ffcf14; animation: chosen 420ms cubic-bezier(0.34, 1.7, 0.6, 1); }
+@keyframes chosen { from { scale: 0.82; } }
+.wheel .badge { position: absolute; right: -6%; bottom: -4%; width: 38%; border-radius: 50%; background: #8a55d8; opacity: 0; }
+.wheel.done .badge { opacity: 1; }
+.zone { display: block; width: 100%; height: 100%; }
+
+.seek-blind { background: #2b1a52; }
+.blindfold { position: absolute; inset: 0; }
+.face i { position: absolute; left: 50%; top: 50%; width: 9%; height: 9%; margin: -4.5%; border-radius: 50%; background: #ffcf14; rotate: var(--turn); transform: translateY(-690%); animation: gone 260ms ease-in both; }
+@keyframes gone { to { opacity: 0; transform: translateY(-690%) scale(0.1); } }
+
+.seek-time { width: 68px; pointer-events: none; border-radius: 50%; background: rgb(24 60 110 / 62%); }
+.seek-time svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.seek-time .zone { inset: 14%; width: 72%; height: 72%; }
+.clock .left { fill: none; stroke: #ff8a14; stroke-width: 10; stroke-dasharray: 1; transform: rotate(-90deg); transform-origin: 50px 50px; animation: drain linear both; }
+.clock.hide .left { stroke: #ffcf14; }
+@keyframes drain { to { stroke-dashoffset: 1; } }
+
+/* How many of the rounds in a row have been played. */
+.turns { position: absolute; display: flex; gap: 5px; }
+.turns i { width: 11px; height: 11px; border: 2px solid #fff; border-radius: 50%; background: rgb(24 60 110 / 62%); }
+.turns .lit { background: #ffcf14; }
+.seek-time .turns { top: 74px; left: 50%; translate: -50%; }
+.seek-draw .turns { bottom: 9%; gap: 16px; }
+.seek-draw .turns i { width: 28px; height: 28px; border-width: 4px; }
+
+/* Only to look at, while everybody jumps for joy underneath. */
+.seek-cheer { position: fixed; z-index: 6; top: calc(env(safe-area-inset-top) + 100px); left: 0; right: 0; display: flex; justify-content: center; gap: 22px; pointer-events: none; animation: appear 200ms ease-out 1s both; }
+/* Not until whoever was found last has landed. */
+@keyframes appear { from { opacity: 0; scale: 0.6; } }
+.seek-cheer .wheel { width: min(20vw, 30vh, 190px); animation: joy 0.45s ease-in-out infinite alternate; }
+@keyframes joy { from { transform: translateY(6px) rotate(-4deg); } to { transform: translateY(-14px) rotate(4deg); } }
+
+/* Those who hide have another use for the big button. */
+.smash[data-use] { background: radial-gradient(circle at 42% 22%, #b48bf0, #8a55d8 45%, #7340c2 80%); }
+.smash[data-use='creep'][data-near='false'] { filter: saturate(0.35); opacity: 0.6; }
+.smash[data-use='creep'][data-near='true'] svg { animation: beckon 0.45s ease-in-out infinite alternate; }
+
+/* Without a touch screen it is only there when there is something to hide in, and is clicked. */
+.hide-button { position: fixed; z-index: 5; padding: 0; border-radius: 50%; translate: -50% -50%; cursor: pointer; touch-action: none; }
+.hide-button:active { scale: 0.9; transition-duration: 40ms; }
+
+/* On the dots of those in town: who looks for the others, and who is still to be found. */
+.dot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.dot.seeks svg { scale: 1.5; translate: 28% 28%; filter: drop-shadow(0 1px 2px rgb(20 28 50 / 60%)); }
+/* Changes sides with a pop. */
+.dot.seeks svg { animation: found 500ms cubic-bezier(0.34, 1.7, 0.6, 1); }
+@keyframes found { from { scale: 4; } }
+.dot.hides { border-style: dashed; }

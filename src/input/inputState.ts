@@ -8,13 +8,15 @@ export interface InputState {
   /** True for as long as the button is down: holding it repeats the attack. */
   smashHeld: boolean;
   resetPressed: boolean;
+  /** Wants to play hide and seek, or has changed his mind. */
+  seekPressed: boolean;
 }
 
 export const createInputState = (): InputState => ({
-  move: { x: 0, y: 0 }, jumpPressed: false, smashPressed: false, smashHeld: false, resetPressed: false,
+  move: { x: 0, y: 0 }, jumpPressed: false, smashPressed: false, smashHeld: false, resetPressed: false, seekPressed: false,
 });
 
 export function clearInput(input: InputState): void {
   input.move.x = input.move.y = 0;
-  input.jumpPressed = input.smashPressed = input.smashHeld = input.resetPressed = false;
+  input.jumpPressed = input.smashPressed = input.smashHeld = input.resetPressed = input.seekPressed = false;
 }

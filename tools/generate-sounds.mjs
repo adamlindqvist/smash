@@ -218,6 +218,15 @@ const sounds = {
     chime(out, 0.07, 1568, 1, 0.43);
     return [out, 0.6];
   },
+  /** Somebody who sits hidden and cannot keep quiet: hi-hi-hi-hi. */
+  giggle() {
+    const out = silence(0.8);
+    for (const [i, hz] of [430, 480, 455, 400].entries()) {
+      const hi = voice(0.13, (u) => hz * (1.08 - 0.22 * u), [[430, 1], [2300, 0.5], [3000, 0.25]], 0.22);
+      add(out, i * 0.165, 0.13, (t) => (hi[Math.round(t * RATE)] ?? 0) * (1 - i * 0.12));
+    }
+    return [out, 0.6];
+  },
 };
 
 function wav(samples, peak) {

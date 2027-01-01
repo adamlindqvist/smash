@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { cameraOffset } from '../camera/cameraOffset';
 import { palette as c } from '../config/palette';
-import type { Emitter } from '../core/events';
+import type { Emitter, Vec3Like } from '../core/events';
 import type { ObjectKind } from '../destruction/types';
 import type { FragmentPool } from '../destruction/fragments';
 import type { Materials } from '../render/materials';
@@ -17,6 +17,8 @@ const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bus
 /** What flies off a boxed Buster. Not his own colours: nothing of him breaks. */
 const CONFETTI = [c.coin, c.white, c.coinLight, c.blue, c.carRed];
 const TAU = Math.PI * 2, TRAIL_TIME = 0.42, DROPS_PER_SECOND = 75;
+/** How many handfuls of confetti for somebody who is found, and seconds between them. */
+const POPS = 7, POP_EVERY = 0.11;
 
 /** Turns game events into things to look at. Runs in real time, so it carries on through hit stop. */
 export class FxSystem {
@@ -29,6 +31,8 @@ export class FxSystem {
   private readonly glints: Glints;
   private readonly trails: Trails;
   private readonly fountains: { x: number; y: number; z: number; left: number; owed: number }[] = [];
+  /** Those who were just found: confetti and stars shoot out of them while they fly. */
+  private readonly parties: { who: Vec3Like; floor: number; age: number; pops: number }[] = [];
   private mirrored = false;
   /** Pieces that already lie in the sea. */
   private readonly dipped = new WeakSet<THREE.Object3D>();
@@ -76,6 +80,15 @@ export class FxSystem {
       this.debris.throw(final ? (strong ? 18 : 11) : 4, x, floor + y + 1.3, z, dirX, dirZ, final ? 0.9 : 0.7, floor, CONFETTI);
       if (final) this.glints.sparkle(x, floor + y + 2.6, z, strong ? 14 : 9);
       for (let i = 0; i < puffs; i++) { const a = (i / puffs) * TAU; this.dust.puff(x + Math.cos(a) * 0.6, floor, z + Math.sin(a) * 0.6, 0.2 * size, Math.cos(a) * 5, Math.sin(a) * 5); }
+    });
+    // Dust from under it, as when anything else is bumped into.
+    events.on('rustle', ({ x, z, giggle }) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; this.dust.puff(x + Math.cos(a), surfaceHeight(x, z), z + Math.sin(a), giggle ? 0.13 : 0.2, Math.cos(a) * 3, Math.sin(a) * 3, 3); } });
+    events.on('found', ({ x, y, z, who }) => {
+      const floor = surfaceHeight(x, z);
+      this.bursts.show(x, floor + y + 1.6, z, 2.3, false);
+      for (const [radius, time] of [[6.5, 0.7], [4.4, 0.55], [2.6, 0.4]] as const) this.rings.show(x, floor + 0.06, z, radius, time);
+      this.glints.sparkle(x, floor + y + 2.2, z, 16);
+      this.parties.push({ who, floor, age: 0, pops: 0 });
     });
     // On a roof all of this happens up there.
     events.on('slam', ({ x, y, z }) => {
@@ -137,11 +150,22 @@ export class FxSystem {
       for (; f.owed >= 1; f.owed--) this.drops.spout(f.x, f.y, f.z, strength);
       if (f.left <= 0) this.fountains.splice(i, 1);
     }
+    for (let i = this.parties.length - 1; i >= 0; i--) {
+      const p = this.parties[i]!, { x, y, z } = p.who;
+      p.age += dt;
+      for (; p.pops < POPS && p.age >= p.pops * POP_EVERY; p.pops++) {
+        this.debris.throw(11, x, p.floor + y + 1.4, z, 0, 0, 1.15, p.floor, CONFETTI);
+        if (p.pops % 2 === 0) continue;
+        this.glints.sparkle(x, p.floor + y + 1.6, z, 9);
+        this.bursts.show(x + (p.pops % 4 === 1 ? -1.3 : 1.3), p.floor + y + 2, z, 1, p.pops % 4 === 1);
+      }
+      if (p.pops >= POPS) this.parties.splice(i, 1);
+    }
     for (const swarm of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops, this.glints]) swarm.update(dt);
     if (moving) this.trails.update(dt);
   }
 
-  stopFountains(): void { this.fountains.length = 0; }
+  stopFountains(): void { this.fountains.length = this.parties.length = 0; }
 
   /** Shows one of everything, so the graphics card has seen it all before the first punch. */
   warm(visible: boolean): void { for (const part of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops, this.glints, this.trails]) part.warm(visible); }

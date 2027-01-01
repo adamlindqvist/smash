@@ -217,6 +217,18 @@ export class Destructible {
     return true;
   }
 
+  /** Shakes a little without coming to any harm: somebody is in there. */
+  rustle(strength: number): void {
+    const a = Math.random() * Math.PI * 2;
+    this.jolt(Math.cos(a) * strength, Math.sin(a) * strength);
+    this.wobble.bounce *= strength;
+  }
+
+  /** Begins to rebuild it at once, if it is not whole, on a place that is clear of all these. */
+  mend(clearOf: readonly { x: number; z: number }[]): void {
+    if (this.state === 'damaged' || this.state === 'gone') this.startRebuild(this.freeSpot(clearOf) ?? this.spots[0]!);
+  }
+
   /** Everywhere it can stand. */
   get places(): readonly Spot[] { return this.spots; }
 

@@ -29,6 +29,9 @@ export class Smash {
   /** What the attack asks of the legs. */
   readonly drive: Drive = { heading: null, velocity: null, speedScale: 1, fall: null };
 
+  /** Hide and seek: a ground slam only reaches the one thing nearest to him, or it would find everybody at once. */
+  onlyNearest = false;
+
   private side = -1;
   private serial = 0;
   private combo = 0;
@@ -123,10 +126,14 @@ export class Smash {
     this.combo = 0;
     const { x, y, z } = player.position;
     this.events.emit('slam', { x, y: Math.max(0, y), z });
-    for (const target of [...this.targets, ...this.friends()]) {
-      if (!target.canBeHit) continue;
-      const p = target.nearestPoint(x, z);
-      if (p.distance > (target.isFriend ? box.slamRadius : s.slam.radius)) continue;
+    let within = [...this.targets, ...this.friends()].filter((target) => target.canBeHit).map((target) => ({ target, p: target.nearestPoint(x, z) }))
+      .filter(({ target, p }) => p.distance <= (target.isFriend ? box.slamRadius : s.slam.radius));
+    if (this.onlyNearest) {
+      // Small stuff that nobody could be in breaks as well, but does not count.
+      const nearest = within.filter(({ target }) => !target.isFragile).sort((a, b) => a.p.distance - b.p.distance)[0];
+      within = within.filter((t) => t === nearest || t.target.isFragile);
+    }
+    for (const { target, p } of within) {
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
       const dirX = d > 0.05 ? dx / d : Math.sin(player.heading), dirZ = d > 0.05 ? dz / d : Math.cos(player.heading);
       target.hit({ x: p.x, z: p.z, dirX, dirZ, power: p.distance < s.slam.innerRadius ? 2 : 1, source: 'slam', y });

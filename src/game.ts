@@ -8,8 +8,10 @@ import type { Look } from './character/looks';
 import { Coop, type Wire } from './net/coop';
 import { describeWorld } from './net/protocol';
 import { useScore } from './config/score';
+import { useSeek, type SeekView } from './config/seek';
 import { tuning } from './config/tuning';
 import { FixedClock } from './core/clock';
+import { damp } from './core/math';
 import { Emitter, type Vec3Like } from './core/events';
 import { ChainReactions } from './destruction/chain';
 import { Destructible, type DestructionContext } from './destruction/destructible';
@@ -33,12 +35,15 @@ import { Crabs } from './toys/crabs';
 import { Trampolines } from './toys/trampoline';
 import { addGroundColliders } from './world/bounds';
 import { groundHeight, isSea, WATER_LEVEL } from './world/layout';
+import { BESIDE } from './world/zones';
 import type { Placement, Toys } from './world/town';
 
 /** While something is being rebuilt it is drawn piece by piece. More than this at once would be too much to draw. */
 const MAX_REBUILDING = 2;
-/** Where the second to fifth player begin, seen from the first. */
-const BESIDE = [[-2, -0.4], [-0.4, 2.4], [-3, 2], [-4.2, 0]] as const;
+/** For whatever minds where he is, while he sits inside something and nobody should notice. */
+const NOWHERE = { position: { x: 0, y: 1000, z: 1000 }, velocity: { x: 0, y: 0, z: 0 } };
+/** Buster's height, and how much of the height of his hiding place he takes up in there. */
+const TALL = 2.4, SNUG = 0.8;
 
 export interface GameStats {
   bodies: number; colliders: number; fragments: number; objects: number;
@@ -64,6 +69,8 @@ export interface Game {
   reset(): void;
   /** The same, and without any coins, for the next one who plays. */
   newRound(): void;
+  /** Hide and seek; for the tests. */
+  seek(): SeekView;
   /** Where coins lie; for the tests. */
   coins(): { x: number; z: number }[];
   /** Puts Buster somewhere else at once; only for tests and pictures. */
@@ -103,7 +110,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     samples.add(mesh);
   }
   samples.add(...standing.meshes);
-  let freeze = 0, rescues = 0, wasRescued = false;
+  let freeze = 0, rescues = 0, wasRescued = false, size = 1;
   camera.snap(player.position);
 
   /** In the sea every step, leap and landing splashes. */
@@ -136,6 +143,8 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       player.place(x + dx, z + dz);
       camera.snap(player.position);
     },
+    onMoved: () => camera.snap(player.position),
+    onSeek: (view) => useSeek.setState(view, true),
   });
   coins.onTaken = (...coin) => coop.tookCoin(...coin);
   player.onJump = () => { coop.jumped(); footfall('jump', player.position, 0, false); };
@@ -176,11 +185,19 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     if (final || !me) freeze = final && strong ? tuning.smash.bigHitStop : tuning.smash.hitStop;
     camera.kick(dirX, dirZ, !final ? 0.45 : strong ? 1 : 0.65);
   });
+  // Everybody who is near gets to see who it was.
+  events.on('found', ({ x, z }) => {
+    if (Math.hypot(x - player.position.x, z - player.position.z) > 12) return;
+    camera.watch(x, z);
+    camera.kick(0, 1, 1);
+    camera.backOff();
+  });
   events.on('settle', ({ x, z, remote }) => { if (!remote && Math.hypot(x - player.position.x, z - player.position.z) < 8) camera.kick(0, 0.7, 0.4); });
   events.on('land', ({ speed, remote }) => { if (speed > 8 && !remote) camera.kick(0, 0.6, 0.35); });
 
   function reset(): void {
     input.resetPressed = false;
+    if (coop.seek.live) return; // no way out of a round of hide and seek
     smash.cancel();
     player.reset();
     camera.snap(player.position);
@@ -213,15 +230,17 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
 
   function step(): void {
     const company = coop.friends, places = company.map((f) => f.position), leads = coop.leads;
+    coop.seek.step(input);
+    const seen = coop.seek.isTucked ? NOWHERE : player;
     smash.step(input, player);
     trampolines.step(input, player, smash.attack);
     player.step(input, smash.drive);
     trample();
     world.step();
-    fragments.step(player, ...company);
+    fragments.step(seen, ...company);
     chain.step();
-    coins.step(player);
-    for (const ball of balls) ball.step(player, objects, company);
+    coins.step(seen);
+    for (const ball of balls) ball.step(seen, objects, company);
     let rebuilding = objects.reduce((n, o) => n + (o.state === 'rebuilding' ? 1 : 0), 0);
     for (const object of objects) {
       const before = object.state;
@@ -255,6 +274,10 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       buster.mesh.position.set(view.x, view.y, view.z);
       buster.mesh.rotation.y = view.heading;
       buster.mesh.visible = !blinksOut(coop.shield);
+      // Things turn see-through when he is behind them, and in the same way he sees himself sitting in there.
+      const { hideout } = coop.seek;
+      size = damp(size, hideout ? Math.min(0.6, (hideout.def.size.y * SNUG) / TALL) : 1, 14, dt);
+      buster.mesh.scale.setScalar(size > 0.995 ? 1 : size);
       buster.mesh.renderOrder = animator.reeling ? DRAW_ORDER.boxed : DRAW_ORDER.buster;
       motion.heading = view.heading;
       motion.grounded = player.grounded;
@@ -263,7 +286,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       player.landingSpeed = 0;
       animator.update(motion, played);
 
-      for (const friend of company) friend.render(dt, (x, z) => groundHeight(x, z) + trampolines.lift(x, z), view);
+      for (const friend of coop.everybody) friend.render(dt, (x, z) => groundHeight(x, z) + trampolines.lift(x, z), view);
       coop.report(performance.now());
 
       fx.update(dt, played > 0, fragments);
@@ -300,7 +323,8 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     friends: () => coop.friends.map((f) => f.position),
     condition: () => objects.map((o) => (o.state === 'rebuilding' ? `${o.round}.0.${o.spotIndex}` : `${o.round}.${o.stage}.${o.spotIndex}`)).join(' '),
     reset,
-    newRound() { reset(); forgetCoins(); }, // also when the town was shared and stayed as it was
+    newRound() { coop.seek.forget(0); reset(); forgetCoins(); }, // also when the town was shared and stayed as it was
+    seek: useSeek.getState,
     coins: () => coins.places.map(({ x, z }) => ({ x, z })),
     place(x, z) { player.place(x, z); camera.snap(player.position); },
     dispose() {

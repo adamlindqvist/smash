@@ -1,5 +1,5 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
-import { dampAngle, damp } from '../core/math';
+import { angleDelta, clamp, dampAngle, damp } from '../core/math';
 import { tuning } from '../config/tuning';
 import type { InputState } from '../input/inputState';
 import { collision, RAPIER } from '../physics/world';
@@ -7,6 +7,8 @@ import { isInside } from '../world/bounds';
 
 const t = tuning.player, STEP = tuning.physics.step;
 const FEET = t.halfHeight + t.radius, SKIN = 0.02;
+/** How high he is carried when he is helped out of somewhere. */
+const HOP_OVER = 0.8;
 const { box } = tuning, JUMP_SPEED = Math.sqrt(2 * t.riseGravity * t.jumpHeight), HOP_SPEED = Math.sqrt(2 * t.riseGravity * box.hopHeight);
 
 // "Up" on the stick is always up the screen.
@@ -35,6 +37,9 @@ export class PlayerController {
   onJump: (() => void) | null = null;
   onLand: ((speed: number) => void) | null = null;
 
+  /** Hide and seek: he cannot get out of here. */
+  fence: { minX: number; maxX: number; minZ: number; maxZ: number } | null = null;
+
   private readonly previous: PlayerView = { x: 0, y: 0, z: 0, heading: 0 };
   private readonly body: RAPIER_NS.RigidBody;
   private readonly collider: RAPIER_NS.Collider;
@@ -44,7 +49,10 @@ export class PlayerController {
   private heldFor = 0;
   /** Seconds left of hopping away from somebody's fist. */
   private hopping = 0;
-  private rescue: { from: PlayerView; to: { x: number; z: number }; time: number } | null = null;
+  /** Sits inside something, and does not move at all. */
+  private tucked = false;
+  private rescue: { from: PlayerView; to: { x: number; z: number }; time: number; height: number; duration: number } | null = null;
+  private twirling: { from: number; by: number; time: number; seconds: number } | null = null;
 
   constructor(private readonly world: RAPIER_NS.World) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
@@ -65,6 +73,8 @@ export class PlayerController {
     this.heading = 0.4;
     this.heldFor = this.hopping = 0;
     this.rescue = null;
+    this.fence = this.twirling = null;
+    this.tucked = false;
     this.syncBody(true);
     this.remember();
   }
@@ -73,9 +83,38 @@ export class PlayerController {
   place(x: number, z: number): void {
     this.position.x = x; this.position.y = 0; this.position.z = z;
     this.hopping = 0;
+    this.rescue = this.twirling = null;
+    this.tucked = false;
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
     this.syncBody(true);
     this.remember();
+  }
+
+  /** The same, but not into something that happens to stand there. */
+  placeNear(x: number, z: number): void {
+    this.place(x, z);
+    if (this.isFree(x, z)) return;
+    const free = this.findFreeSpot(0);
+    this.place(free.x, free.z);
+  }
+
+  /** Puts him inside something that stands there. */
+  tuckIn(x: number, z: number): void {
+    this.place(x, z);
+    this.tucked = this.grounded = true;
+  }
+
+  /** Lets him leap out again, to where he came from if there is room. */
+  leapOut(to: { x: number; z: number }, height = HOP_OVER, time: number = t.rescueTime): void {
+    if (!this.tucked) return;
+    this.tucked = false;
+    this.startRescue(0, to);
+    Object.assign(this.rescue!, { height, duration: time });
+  }
+
+  /** Spins around in the air and ends up facing the camera. The others see it as well, since it is his heading that turns. */
+  twirl(turns: number, seconds: number): void {
+    this.twirling = { from: this.heading, by: turns * 2 * Math.PI + angleDelta(this.heading, yaw), time: 0, seconds };
   }
 
   /** Throws him straight up; he keeps his running speed. */
@@ -94,12 +133,14 @@ export class PlayerController {
   }
 
   get speed(): number { return Math.hypot(this.velocity.x, this.velocity.z); }
+  get isTucked(): boolean { return this.tucked; }
   get isRescued(): boolean { return this.rescue !== null; }
 
   /** Advances one fixed step. */
   step(input: InputState, drive: Drive = FREE): void {
     this.remember();
-    if (this.rescue) return this.stepRescue(input);
+    if (this.tucked) { input.jumpPressed = false; return; }
+    if (this.rescue) { this.stepRescue(input); this.spin(); return; }
 
     const wantX = SCREEN_RIGHT.x * input.move.x + SCREEN_UP.x * input.move.y;
     const wantZ = SCREEN_RIGHT.z * input.move.x + SCREEN_UP.z * input.move.y;
@@ -112,6 +153,7 @@ export class PlayerController {
     } else this.accelerate(wantX * top, wantZ * top, steering);
     if (drive.heading !== null) this.heading = dampAngle(this.heading, drive.heading, t.turnRate * 2, STEP);
     else if (steering) this.heading = dampAngle(this.heading, Math.atan2(wantX, wantZ), t.turnRate, STEP);
+    this.spin();
     this.jumpAndFall(input);
     if (drive.fall !== null && !this.grounded) this.velocity.y = drive.fall;
 
@@ -186,6 +228,10 @@ export class PlayerController {
     this.position.x += m.x;
     this.position.y += m.y;
     this.position.z += m.z;
+    if (this.fence) {
+      this.position.x = clamp(this.position.x, this.fence.minX, this.fence.maxX);
+      this.position.z = clamp(this.position.z, this.fence.minZ, this.fence.maxZ);
+    }
     this.syncBody(false);
   }
 
@@ -208,22 +254,27 @@ export class PlayerController {
     return true;
   }
 
-  private startRescue(minDistance: number): void {
-    this.rescue = { from: { ...this.position, heading: this.heading }, to: this.findFreeSpot(minDistance), time: 0 };
+  private startRescue(minDistance: number, wish?: { x: number; z: number }): void {
+    const to = wish && this.isFree(wish.x, wish.z) ? { ...wish } : this.findFreeSpot(minDistance);
+    this.rescue = { from: { ...this.position, heading: this.heading }, to, time: 0, height: HOP_OVER, duration: t.rescueTime };
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
     this.heldFor = 0;
   }
 
   /** Nearest open spot at least `minDistance` away, searched in growing rings. */
   private findFreeSpot(minDistance: number): { x: number; z: number } {
-    const shape = new RAPIER.Capsule(t.halfHeight, t.radius), upright = { x: 0, y: 0, z: 0, w: 1 };
     for (let r = minDistance; r < 24; r += 0.5) for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2, x = this.position.x + Math.cos(a) * r, z = this.position.z + Math.sin(a) * r;
-      if (!isInside(x, z, t.radius + 0.1)) continue;
-      const hit = this.world.intersectionWithShape({ x, y: FEET + 0.3, z }, upright, shape, undefined, collision.player, this.collider);
-      if (!hit) return { x, z };
+      if (isInside(x, z, t.radius + 0.1) && this.isFree(x, z)) return { x, z };
     }
     return { x: t.start[0], z: t.start[1] };
+  }
+
+  /** Is there room for him, and may he be there? */
+  private isFree(x: number, z: number): boolean {
+    const { fence } = this;
+    if (fence && (x < fence.minX || x > fence.maxX || z < fence.minZ || z > fence.maxZ)) return false;
+    return !this.world.intersectionWithShape({ x, y: FEET + 0.3, z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(t.halfHeight, t.radius), undefined, collision.player, this.collider);
   }
 
   /** Carries him over in a short hop rather than teleporting. */
@@ -231,12 +282,21 @@ export class PlayerController {
     const r = this.rescue!;
     input.jumpPressed = false;
     r.time += STEP;
-    const k = Math.min(1, r.time / t.rescueTime), ease = k * k * (3 - 2 * k), floor = 0.3;
+    const k = Math.min(1, r.time / r.duration), ease = k * k * (3 - 2 * k), floor = 0.3;
     this.position.x = r.from.x + (r.to.x - r.from.x) * ease;
     this.position.z = r.from.z + (r.to.z - r.from.z) * ease;
-    this.position.y = Math.max(r.from.y, 0) * (1 - ease) + Math.sin(ease * Math.PI) * 0.8 + floor * ease;
+    this.position.y = Math.max(r.from.y, 0) * (1 - ease) + Math.sin(ease * Math.PI) * r.height + floor * ease;
     this.syncBody(true);
     if (k === 1) { this.rescue = null; this.grounded = false; }
+  }
+
+  private spin(): void {
+    const w = this.twirling;
+    if (!w) return;
+    w.time += STEP;
+    const k = Math.min(1, w.time / w.seconds);
+    this.heading = angleDelta(0, w.from + w.by * k * k * (3 - 2 * k));
+    if (k === 1) this.twirling = null;
   }
 
   private remember(): void {
