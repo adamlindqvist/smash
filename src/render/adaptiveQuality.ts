@@ -1,45 +1,77 @@
-import type { QualityName } from '../config/quality';
+import type { Pace, QualityName } from '../config/quality';
+import type { Found } from '../config/settings';
 
-const WINDOW = 90, SLOW = 21, CAPPED = [31.5, 35.5] as const;
+const WINDOW = 90, CAPPED = [31.5, 35.5] as const;
+/** A frame that took longer than this was late, at 60 and at 30 frames per second. */
+const SLOW = { full: 21, half: 38 };
+/** One late frame in ten is enough to be seen, even though most of them are on time. */
+const ON_TIME = 0.9;
+/** This many slow windows are needed, and this many good ones in a row before they are forgotten. */
+const ENOUGH = 2, FORGET = 3;
 const DOWN: Partial<Record<QualityName, QualityName>> = { high: 'medium', medium: 'low', low: 'lower', lower: 'minimal' };
+/** What to draw at 30 frames per second: with twice the time for each one there is no need for the blurriest picture. */
+const HALF: Pace = { quality: 'low', half: true };
 
 /**
  * Lowers the quality when the device cannot keep up. It never goes back up during a session: jumping
  * between levels is more disturbing than a slightly softer picture.
  *
+ * If not even the lowest level reaches 60 frames per second, it settles for 30. Evenly spaced frames look far
+ * smoother than more of them that come now early, now late.
+ *
  * The exception is Low Power Mode, which holds every frame at exactly 33 ms however little there is to draw. A
  * device that just misses 60 Hz looks the same, so the only way to tell is to try: if not even the lowest level
- * helps, the picture gets its quality back.
+ * helps, the picture gets its quality back. The frames are even already.
  */
 export class AdaptiveQuality {
   private times: number[] = [];
   private slowWindows = 0;
+  private goodWindows = 0;
   /** The level to return to if this turns out to be Low Power Mode. */
   private before: QualityName | null = null;
-  private capped = false;
+  private unsaved = false;
 
-  constructor(private readonly get: () => QualityName, private readonly set: (q: QualityName) => void) {}
+  /** `keep` is told what suits the device, but not about levels that are only being tried. */
+  constructor(private readonly get: () => Pace, private readonly set: (pace: Pace) => void, private readonly keep: (found: Found) => void = () => {}, private capped = false) {}
 
+  /** Takes the time since the last frame that was drawn. */
   frame(ms: number): void {
     if (ms > 100) { this.times = []; return; } // came back from the background
     this.times.push(ms);
     if (this.times.length < WINDOW) return;
-    const sorted = this.times.sort((a, b) => a - b), at = (share: number) => sorted[Math.floor(WINDOW * share)]!;
+    this.judge(this.times.sort((a, b) => a - b));
     this.times = [];
-    const steady = at(0.5) > CAPPED[0] && at(0.5) < CAPPED[1] && at(0.9) - at(0.1) < 2.5;
-    // Every fourth frame late is enough to be seen, even though most of them are on time.
-    if (at(0.75) <= SLOW) { this.slowWindows = 0; this.before = null; this.capped = false; return; }
+    if (!this.unsaved || this.before) return;
+    this.unsaved = false;
+    this.keep({ ...this.get(), capped: this.capped });
+  }
+
+  private judge(sorted: number[]): void {
+    const at = (share: number) => sorted[Math.floor(WINDOW * share)]!, { quality, half } = this.get();
+    if (at(ON_TIME) <= (half ? SLOW.half : SLOW.full)) {
+      if (++this.goodWindows >= FORGET) this.slowWindows = 0;
+      this.before = null;
+      this.capped = false;
+      return;
+    }
+    this.goodWindows = 0;
+    const steady = !half && at(0.5) > CAPPED[0] && at(0.5) < CAPPED[1] && at(0.9) - at(0.1) < 2.5;
     if (!steady) { this.before = null; this.capped = false; }
-    if (this.capped || ++this.slowWindows < 2) return;
+    if (this.capped || ++this.slowWindows < ENOUGH) return;
     this.slowWindows = 0;
-    const now = this.get(), lower = DOWN[now];
+    const lower = DOWN[quality];
     if (lower) {
-      if (steady) this.before ??= now;
-      this.set(lower);
+      if (steady) this.before ??= quality;
+      this.change({ quality: lower, half });
     } else if (this.before) {
-      this.set(this.before);
+      this.change({ quality: this.before, half });
       this.before = null;
       this.capped = true;
-    }
+    } else if (!half) this.change(HALF);
+  }
+
+  private change(pace: Pace): void {
+    this.set(pace);
+    this.unsaved = true;
   }
 }

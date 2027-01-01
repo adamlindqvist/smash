@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FollowCamera } from '../src/camera/followCamera';
 import { footPath } from '../src/character/animator';
-import { FixedClock, SteadyFrames } from '../src/core/clock';
+import { FixedClock, FramePacer, SteadyFrames } from '../src/core/clock';
 import { angleDelta } from '../src/core/math';
 
 describe('steady frames', () => {
@@ -24,6 +24,27 @@ describe('steady frames', () => {
     expect(steady.next(0.7)).toBe(0.7);
     steady.next(1 / 60);
     expect(steady.next(0.018)).toBeCloseTo(1 / 60, 3);
+  });
+});
+
+describe('thirty frames per second', () => {
+  const drawn = (refreshes: number[], half = true) => {
+    const pacer = new FramePacer();
+    return refreshes.map((t) => pacer.next(t, half)).filter((t) => t !== null);
+  };
+
+  it.each([30, 60, 120])('spaces them evenly on a %i Hz screen, although Safari tells the time roughly', (hz) => {
+    const exact = Array.from({ length: hz * 4 }, (_, i) => Math.round((i * 1000) / hz + ((i * 7) % 4) * 0.5) / 1000), times = drawn(exact.slice(1).map((t, i) => t - exact[i]!));
+    expect(Math.abs(times.length - 120)).toBeLessThanOrEqual(1);
+    for (const t of times) expect(Math.abs(t - 1 / 30)).toBeLessThan(0.004);
+  });
+
+  it('loses no time, and draws at once when a refresh was missed', () => {
+    expect(drawn([0.017, 0.034, 0.017, 0.016]).map((t) => t.toFixed(3))).toEqual(['0.051', '0.033']);
+  });
+
+  it('draws at every refresh otherwise', () => {
+    expect(drawn([0.008, 0.017, 0.033], false)).toEqual([0.008, 0.017, 0.033]);
   });
 });
 

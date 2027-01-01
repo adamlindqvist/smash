@@ -44,3 +44,20 @@ export class SteadyFrames {
     return count * this.interval;
   }
 }
+
+/** Between three and four refreshes of a 120 Hz screen, and well between one and two at 60 Hz, however early they are said to be. */
+const HALF_RATE = 0.0265;
+
+/** Decides which refreshes of the screen get a new frame, for devices that are too slow for all of them. */
+export class FramePacer {
+  private waited = 0;
+
+  /** Takes the time since the last refresh and gives back the time since the last frame, or null if this refresh should be skipped. */
+  next(measured: number, half: boolean): number | null {
+    this.waited += measured;
+    if (half && this.waited < HALF_RATE) return null;
+    const since = this.waited;
+    this.waited = 0;
+    return since;
+  }
+}

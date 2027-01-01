@@ -53,6 +53,28 @@ test('prepares nothing in the middle of the game, where it would be felt as a je
   expect(after).toEqual(before);
 });
 
+test('draws every other refresh at 30 frames per second, and plays just as fast', async ({ page }) => {
+  await page.clock.install();
+  const play = async (query: string) => {
+    await page.goto(`/?test&quality=low${query}`);
+    await ready(page);
+    await page.clock.pauseAt(Date.now() + 600_000); // from here on the screen of a fast device, however slow this computer is
+    const look = () => page.evaluate(() => ({ frames: window.__smash!.frames, z: window.__smash!.focus.z }));
+    const before = await look();
+    await page.evaluate(() => { window.__smash!.input!.move.y = -1; });
+    await page.clock.runFor(1000);
+    const after = await look();
+    return { frames: after.frames - before.frames, distance: Math.abs(after.z - before.z) };
+  };
+  const full = await play('');
+  await page.clock.resume();
+  const half = await play('&fps=30');
+  expect(full.frames).toBeGreaterThan(55);
+  expect(half.frames / full.frames).toBeCloseTo(0.5, 1);
+  expect(full.distance).toBeGreaterThan(1);
+  expect(Math.abs(half.distance - full.distance)).toBeLessThan(0.3);
+});
+
 test('runs, jumps and resets with the keyboard', async ({ page }) => {
   await playLocal(page);
   const start = await focus(page);

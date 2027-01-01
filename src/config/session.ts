@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { isLookName, type LookName } from '../character/looks';
+import { load, save } from './storage';
 
 export type Screen = 'start' | 'looks' | 'playing';
 
@@ -22,9 +23,6 @@ const params = new URLSearchParams(globalThis.location?.search ?? '');
 export const hasMenu = !['test', 'bot', 'debug'].some((p) => params.has(p));
 
 const LOOK = 'smash.look';
-// Storage can be switched off, and then nothing is remembered from one time to the next.
-const load = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
-const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* it still works for this round */ } };
 
 /** The colour picked last time on this iPad. */
 export function rememberedLook(): LookName | null {

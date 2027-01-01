@@ -1,11 +1,15 @@
 import { expect, it } from 'vitest';
-import { looksCapped, summarize } from '../src/debug/frameStats';
+import { looksCapped, SLOW_HALF_MS, summarize } from '../src/debug/frameStats';
 
 it('summarizes frame times', () => {
   const s = summarize([16, 16, 16, 40]);
   expect(s.fps).toBeCloseTo(4000 / 88);
   expect(s.worstMs).toBe(40);
   expect(s.slowPercent).toBe(25);
+});
+
+it('does not call frames late that are meant to come 30 times per second', () => {
+  expect(summarize([33, 34, 33, 50], SLOW_HALF_MS).slowPercent).toBe(25);
 });
 
 it('handles an empty measurement', () => {

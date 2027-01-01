@@ -5,8 +5,8 @@ import { palette } from './config/palette';
 import { qualityLevels } from './config/quality';
 import { looks } from './character/looks';
 import { useSession } from './config/session';
-import { useSettings } from './config/settings';
-import { SteadyFrames } from './core/clock';
+import { adapts, found, rememberPace, useSettings } from './config/settings';
+import { FramePacer, SteadyFrames } from './core/clock';
 import { Bot } from './debug/bot';
 import { createHud } from './debug/hud';
 import { installCoopView, installTestHooks, publishFrame } from './debug/testHooks';
@@ -20,7 +20,7 @@ import { createScenery } from './world/scenery';
 import { planWorld } from './world/plan';
 
 const params = new URLSearchParams(location.search);
-const steady = new SteadyFrames();
+const steady = new SteadyFrames(), pacer = new FramePacer();
 /** A tab that was in the background reports one huge frame; ignore the time that passed. */
 const MAX_FRAME = 0.1;
 
@@ -50,8 +50,8 @@ function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: 
     if (screen !== 'playing' && before.screen === 'playing') view.newRound(); // begins in a whole town
   });
   const bot = new Bot(input), settings = useSettings.getState;
-  const adaptive = params.has('quality') || params.has('test') ? null : new AdaptiveQuality(() => settings().quality, (q) => settings().setQuality(q));
-  return { lighting, view, scenery, bot, adaptive, botPlays: params.has('bot'), aspect: 0, frame: 0, dispose() { unsubscribe(); forgetSession(); endSession(); view.dispose(); } };
+  const adaptive = adapts ? new AdaptiveQuality(settings, settings().setPace, rememberPace, found?.capped) : null;
+  return { lighting, view, scenery, bot, adaptive, botPlays: params.has('bot'), aspect: 0, frame: 0, drawn: '', dispose() { unsubscribe(); forgetSession(); endSession(); view.dispose(); } };
 }
 
 export function Stage({ input }: { input: InputState }) {
@@ -63,7 +63,11 @@ export function Stage({ input }: { input: InputState }) {
   useEffect(() => () => { stage.dispose(); hud?.dispose(); }, [stage, hud]);
 
   // The one and only frame callback.
-  useFrame((_, measured) => {
+  useFrame((_, refresh) => {
+    // A canvas that changes size goes blank, so then there is no waiting for the next turn.
+    const { width, height } = gl.domElement, isBlank = stage.drawn !== `${width}x${height}`;
+    const measured = pacer.next(refresh, useSettings.getState().half && !isBlank);
+    if (measured === null) return; // the last picture stays on the screen
     const delta = steady.next(measured);
     hud?.frame();
     publishFrame(gl, stage.view, input);
@@ -83,6 +87,8 @@ export function Stage({ input }: { input: InputState }) {
       stage.lighting.fit(camera);
     }
     stage.lighting.follow(camera);
-  });
+    gl.render(scene, camera);
+    stage.drawn = `${gl.domElement.width}x${gl.domElement.height}`;
+  }, 1); // a priority tells fiber that we draw the picture ourselves, and can leave it be
   return null;
 }
