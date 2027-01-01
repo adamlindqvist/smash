@@ -61,11 +61,12 @@ it('does not mistake Low Power Mode for a slow device', () => {
   expect(run(lowPower, { capped: true }).tried).toEqual([]); // next time it knows
 });
 
-it('starts low on older iPads only', () => {
+it('starts low on older iPads and high on computers', () => {
   expect(startQuality({ width: 834, height: 1112 }, true)).toBe('minimal'); // iPad Pro 10.5"
   expect(startQuality({ width: 768, height: 1024 }, true)).toBe('minimal');
   expect(startQuality({ width: 810, height: 1080 }, true)).toBe('low'); // iPad 10.2"
   expect(startQuality({ width: 820, height: 1180 }, true)).toBe('medium'); // iPad Air
   expect(startQuality({ width: 393, height: 852 }, true)).toBe('medium'); // iPhone
-  expect(startQuality({ width: 1024, height: 768 }, false)).toBe('medium');
+  expect(startQuality({ width: 1512, height: 982 }, false)).toBe('high');
+  expect(startQuality({ width: 1024, height: 768 }, false)).toBe('high');
 });

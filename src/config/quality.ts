@@ -28,10 +28,13 @@ export const isQualityName = (name: unknown): name is QualityName => typeof name
 /**
  * Where to start. Web pages are not told which iPad they run on, but the ones with the smaller screens are also the older
  * ones. Starting low there spares them the first slow seconds. An iPad Pro 10.5" from 2017 only keeps up on the lowest level.
+ * Computers start at the top: how much a device has to spare cannot be measured, since every frame waits for the screen, but too
+ * little is noticed within seconds.
  */
 export function startQuality(screen: { width: number; height: number }, touch: boolean): QualityName {
   const short = Math.min(screen.width, screen.height), long = Math.max(screen.width, screen.height);
-  if (!touch || short < 700 || long > 1112) return 'medium';
+  if (!touch) return 'high';
+  if (short < 700 || long > 1112) return 'medium';
   return short === 810 ? 'low' : 'minimal'; // the 10.2" ones came later than the rest
 }
 
