@@ -7,12 +7,10 @@ const views = {
   normal: { pitch: 35, yaw: -26.5, fov: 40, distance: 10.8 },
   /** On trial: more from above and farther away, so that more of the town is seen around him. */
   high: { pitch: 43, yaw: -26.5, fov: 36, distance: 17 },
-  /** On trial: estimated from a picture of a slam on a round square, where he is smaller and the town is seen all around. */
-  wide: { pitch: 38, yaw: -26.5, fov: 36, distance: 19.5 },
 } satisfies Record<string, CameraView>;
 
 /**
- * For trying out angles: ?camera=high or ?camera=wide, or ?camera=43,17 for the degrees down and the distance, and after
+ * For trying out angles: ?camera=high, or ?camera=43,17 for the degrees down and the distance, and after
  * those, if wanted, the degrees sideways and the field of view. Everything that depends on the angle is worked out when the game starts.
  */
 export function pickView(wanted: string | null): CameraView {
