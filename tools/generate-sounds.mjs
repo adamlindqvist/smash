@@ -227,6 +227,15 @@ const sounds = {
     }
     return [out, 0.6];
   },
+  /** The piggy bank: two short snorts through the nose. */
+  oink() {
+    const out = silence(0.42);
+    for (const [at, hz, length] of [[0, 210, 0.15], [0.19, 250, 0.2]]) {
+      const snort = voice(length, (u) => hz * (0.85 + 0.45 * Math.sin(Math.PI * u)), [[420, 1], [1150, 0.7], [1900, 0.3]], 0.5);
+      add(out, at, length, (t) => (snort[Math.round(t * RATE)] ?? 0) * (0.6 + 0.4 * Math.sin(t * 190)));
+    }
+    return [out, 0.6];
+  },
 };
 
 function wav(samples, peak) {

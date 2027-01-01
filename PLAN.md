@@ -285,3 +285,19 @@ Ljuden genereras av ett eget skript, så att vi slipper licensfrågor.
 - Godkännande av planen, med eventuella ändringar i de fem besluten.
 - Vilken iPad-modell barnet använder. Tills jag vet det siktar jag på en modell från 2020 eller senare.
 - Några minuter med iPaden vid stopp 1 och stopp 2.
+
+---
+
+# Spargris och hattar
+
+Allt som plockas upp sparas också i en spargris på iPaden. När den är full kommer den till barnet, krossas med tre slag och ger en hatt. Priserna ligger i `src/config/savings.ts`, resten av känslan under `piggy` i `src/config/tuning.ts`.
+
+| Steg | Innehåll | Läge |
+|---|---|---|
+| 1 | Sparade mynt, gris i hörnet, full gris att krossa | byggt |
+| 2 | Brandhjälm som följer huvudet | byggt |
+| – | **🛑 Barnet provar på iPad** | |
+| 3 | Propellerkeps, piratmössa, krona, kockmössa och vikingahjälm, och sex plattor mitt i stan där man byter hatt | |
+| 4 | Kompisarna ser varandras hattar och grisar. Bara ägaren kan krossa sin gris | |
+
+Priser: 25, 50, 100, 125, 150 och 200 mynt. Tills steg 3 är byggt ger grisarna efter den första bara konfetti.

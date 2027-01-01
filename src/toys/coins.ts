@@ -215,21 +215,21 @@ export class LooseCoins {
     const apart = (px: number, pz: number, room: number) => found.every((f) => Math.hypot(f.x - px, f.z - pz) > room);
     for (let tries = 0; tries < 60 && found.length < count; tries++) {
       const a = back + (random() - 0.5) * 3.8, d = 1.4 + random() * 2.8, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
-      if (apart(px, pz, 0.8) && this.canLie(px, pz, object.spot)) found.push({ x: px, z: pz });
+      if (apart(px, pz, 0.8) && this.hasRoom(px, pz, object.spot)) found.push({ x: px, z: pz });
     }
     // Hemmed in: the nearest places there are.
     for (let d = 0.5; d < 12 && found.length < count; d += 0.5) for (let i = 0; i < 16 && found.length < count; i++) {
       const a = back + (i / 16) * TAU, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
-      if (apart(px, pz, 0.45) && this.canLie(px, pz, object.spot)) found.push({ x: px, z: pz });
+      if (apart(px, pz, 0.45) && this.hasRoom(px, pz, object.spot)) found.push({ x: px, z: pz });
     }
     return found;
   }
 
-  /** Can Buster stand there, also when everything has been rebuilt, and without having to cross a hedge from the thing at `near`? */
-  private canLie(x: number, z: number, near: { x: number; z: number }): boolean {
-    if (!isInside(x, z, ROOM) || isBeach(x, z) !== isBeach(near.x, near.z) || isCity(x, z) !== isCity(near.x, near.z) || z < -HEDGE_LINE !== near.z < -HEDGE_LINE) return false;
-    if (Math.abs(z + HEDGE_LINE) < HEDGE_ROOM || Math.abs(Math.abs(x) - HEDGE_LINE) < HEDGE_ROOM) return false;
-    if (this.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_ROOM)) return false;
-    return this.solid.every((o) => o.places.every((s) => Math.hypot(s.x - x, s.z - z) > o.radius + ROOM || o.nearestPoint(x, z, s).distance > ROOM));
+  /** Can Buster stand there, with `extra` room around him, also when everything has been rebuilt, and without having to cross a hedge from `near`? */
+  hasRoom(x: number, z: number, near: { x: number; z: number }, extra = 0): boolean {
+    if (!isInside(x, z, ROOM + extra) || isBeach(x, z) !== isBeach(near.x, near.z) || isCity(x, z) !== isCity(near.x, near.z) || z < -HEDGE_LINE !== near.z < -HEDGE_LINE) return false;
+    if (Math.abs(z + HEDGE_LINE) < HEDGE_ROOM + extra || Math.abs(Math.abs(x) - HEDGE_LINE) < HEDGE_ROOM + extra) return false;
+    if (this.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_ROOM + extra)) return false;
+    return this.solid.every((o) => o.places.every((s) => Math.hypot(s.x - x, s.z - z) > o.radius + ROOM + extra || o.nearestPoint(x, z, s).distance > ROOM + extra));
   }
 }

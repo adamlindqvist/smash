@@ -1,9 +1,11 @@
+import { cameraView } from './cameraView';
+
 const deg = Math.PI / 180;
 
 /** World unit: Buster is about 2.4 units tall. */
 export const tuning = {
-  /** Recovered from the perspective lines of reference/0-malbild.png. */
-  camera: { pitch: 35 * deg, yaw: -26.5 * deg, fov: 40, distance: 10.8, near: 1, far: 90 },
+  /** The angles are in `cameraView`, where others can be tried. */
+  camera: { ...cameraView, near: 1, far: 90 },
   /** Direction towards the sun. */
   sun: { direction: [1.3, 1.95, 1.45] as const },
   physics: { step: 1 / 60, maxStepsPerFrame: 3, gravity: 30 },
@@ -112,6 +114,24 @@ export const tuning = {
     stuckTime: 0.4,
     /** Loose pieces do not stop it for this long after it has broken something. */
     passTime: 0.45,
+  },
+  /** The big piggy bank that comes when enough coins have been saved. Prices are in `savings`. */
+  piggy: {
+    radius: 0.9,
+    height: 1.7,
+    /** It takes this many blows, hard or not. */
+    blows: 3,
+    /** Seconds from when it is full until it comes, and from when one was smashed until there can be another. */
+    comesAfter: 1,
+    nextAfter: 4,
+    fallHeight: 9,
+    fallTime: 0.5,
+    hopEvery: 1.15,
+    hopTime: 0.4,
+    hopHeight: 0.55,
+    /** When he has been farther away than this for so many seconds, it comes after him. */
+    tooFar: 11,
+    followsAfter: 2,
   },
   chain: {
     /** Pieces set loose by pieces set loose by Buster can still break things; after that it stops. */

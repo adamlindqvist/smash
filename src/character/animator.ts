@@ -17,6 +17,8 @@ export interface Motion {
   /** He holds a friend up over his head, or sits up there himself. */
   carrying?: boolean;
   riding?: boolean;
+  /** His hair is under a hat, and swings less. */
+  hatted?: boolean;
 }
 
 /** Model units: how far each foot swings, and how far he travels in one left-right cycle. */
@@ -250,10 +252,11 @@ export class Animator {
     const forward = clamp((ax * sin + az * cos) / 60, -1, 1), up = clamp(ay / 90, -1, 1);
     let turn = motion.heading - p.heading;
     turn = clamp((turn - Math.round(turn / TAU) * TAU) / dt / 14, -1, 1);
+    const loose = motion.hatted ? 0.3 : 1;
 
     const speed = Math.hypot(v.x, v.z) / MAX_SPEED, flutter = Math.sin(this.time * 17) * 0.035 * speed;
-    rig.hair.rotation.x = clamp(this.hairBack.update(-forward * 0.5 - clamp(v.y / MAX_FALL, -1, 1) * 0.55 + speed * 0.1, dt) + flutter, -0.6, 0.6);
-    rig.hair.rotation.z = clamp(this.hairSide.update(turn * 0.4 - this.yaw * 0.12, dt), -0.4, 0.4);
+    rig.hair.rotation.x = clamp(this.hairBack.update(-forward * 0.5 - clamp(v.y / MAX_FALL, -1, 1) * 0.55 + speed * 0.1, dt) + flutter, -0.6, 0.6) * loose;
+    rig.hair.rotation.z = clamp(this.hairSide.update(turn * 0.4 - this.yaw * 0.12, dt), -0.4, 0.4) * loose;
     rig.head.rotation.x += clamp(this.headNod.update(forward * 0.22 - up * 0.2 + this.landing * 0.25, dt), -0.35, 0.35);
     rig.head.rotation.y += this.idle.look;
     const lag = clamp(this.fistLag.update(forward * 0.5 + up * 0.5, dt), -0.5, 0.5) * (motion.attack ? 0 : 1);
