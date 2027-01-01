@@ -3,7 +3,7 @@ import { Spring } from '../core/spring';
 import { tuning } from '../config/tuning';
 import { BUSTER_SCALE } from './busterModel';
 import type { Attack } from '../player/smash';
-import { airborne, applyPose, attacks, clonePose, crouch, flex, mixPose, overheadStrike, overheadWindup, PUNCH_ANGLE, rest, slamDive, slamLand, struck, type Pose } from './poses';
+import { airborne, applyPose, attacks, clonePose, crouch, flex, mixPose, overheadStrike, overheadWindup, PUNCH_ANGLE, rest, slamDive, slamLand, type Pose } from './poses';
 import type { Rig } from './rig';
 
 /** What the animation needs to know about the player this frame. */
@@ -21,8 +21,6 @@ const SWING = 0.62, CYCLE = 3.3, LIFT = 0.42;
 /** Share of the cycle a foot is planted. Chosen so that planted feet do not slide over the ground. */
 const PLANTED = (2 * SWING) / CYCLE;
 const TAU = Math.PI * 2;
-/** Seconds that he stays bent around somebody's fist, and until that has worn off altogether. */
-const REEL = 0.16, REELED = 0.45;
 const s = tuning.smash, MAX_SPEED = tuning.player.maxSpeed, MAX_FALL = tuning.player.maxFallSpeed;
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -39,7 +37,7 @@ export function footPath(phase: number): { z: number; y: number } {
 
 /**
  * Buster's body language, built up in layers every frame:
- * standing or running -> airborne -> landing -> punch -> being boxed -> springs that make hair, head and fists trail behind.
+ * standing or running -> airborne -> landing -> punch -> springs that make hair, head and fists trail behind.
  */
 export class Animator {
   /** Called each time a running foot hits the ground. */
@@ -66,34 +64,10 @@ export class Animator {
   private readonly hairSide = new Spring(170, 9);
   private readonly headNod = new Spring(260, 18);
   private readonly fistLag = new Spring(240, 13);
-  /** He leans away from a blow and wobbles back. */
-  private readonly leanForward = new Spring(150, 10);
-  private readonly leanSide = new Spring(150, 10);
-  private sinceBoxed = Infinity;
-  private bend = 1;
   private toCamera = 0;
   private readonly previous = { x: 0, y: 0, z: 0, heading: 0, grounded: true };
 
-  constructor(private readonly rig: Rig) {
-    rig.body.rotation.order = 'XZY'; // turned first and then leaning, so that a punch of his own does not change which way he leans
-  }
-
-  /** Bent around a fist this very moment. */
-  get reeling(): boolean { return this.sinceBoxed < REEL; }
-
-  /** Somebody boxed him in the direction (dirX, dirZ). `power` is 1 for one that makes him hop. */
-  flinch(dirX: number, dirZ: number, power: number): void {
-    const { heading } = this.previous, cos = Math.cos(heading), sin = Math.sin(heading);
-    const forward = dirX * sin + dirZ * cos, side = dirX * cos - dirZ * sin;
-    this.sinceBoxed = 0;
-    this.bend = Math.min(1, power);
-    this.leanForward.velocity += forward * 9 * power;
-    this.leanSide.velocity -= side * 9 * power;
-    this.squash.velocity -= 6 * power;
-    this.headNod.velocity += forward * 7 * power;
-    this.hairBack.velocity -= forward * 9 * power;
-    this.hairSide.velocity += side * 7 * power;
-  }
+  constructor(private readonly rig: Rig) {}
 
   update(motion: Motion, dt: number): void {
     if (dt <= 0) return; // frozen by hit stop: hold the pose
@@ -112,7 +86,6 @@ export class Animator {
     mixPose(this.pose, this.pose, airborne, this.flying);
     mixPose(this.pose, this.pose, crouch, smooth(this.landing) * (1 - this.running * 0.55));
     this.layerPunch(motion.attack);
-    if ((this.sinceBoxed += dt) < REELED) mixPose(this.pose, this.pose, struck, this.bend * (1 - smooth(clamp((this.sinceBoxed - REEL) / (REELED - REEL), 0, 1))));
 
     this.cheatToCamera(motion.heading, dt);
     this.updateSquash(motion);
@@ -248,7 +221,7 @@ export class Animator {
     const breath = Math.sin(this.time * 2.4) * 0.013 * (1 - this.running) * (1 - this.flying);
     const height = clamp(1 + this.squash.update(stretch, dt) + breath, 0.72, 1.22), width = 1 / Math.sqrt(height);
     rig.body.scale.set(width, height, width);
-    rig.body.rotation.set(clamp(this.leanForward.update(0, dt), -0.7, 0.7), this.yaw, clamp(this.leanSide.update(0, dt), -0.7, 0.7));
+    rig.body.rotation.y = this.yaw;
 
     // Speed changes seen from his own point of view push loose things the other way.
     const cos = Math.cos(motion.heading), sin = Math.sin(motion.heading);

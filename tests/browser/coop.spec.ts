@@ -1,14 +1,11 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { budget } from '../../src/config/quality';
-import { tuning } from '../../src/config/tuning';
-import { coinsLying, pickUpCoin, ready, relay, walk } from './start';
+import { coinsLying, pickUpCoin, ready, relay } from './start';
 
 test.describe.configure({ mode: 'serial' });
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const coop = (page: Page) => page.evaluate(() => ({ ...window.__coop!(), at: { ...window.__smash!.focus } }));
-/** Nothing to smash within reach, and nothing in the way from where they begin. */
-const OPEN = { x: -11.5, z: -7 };
 const problems: string[] = [];
 /** There is only one room, so everybody has to leave it before the next test. */
 const open: Page[] = [];
@@ -64,41 +61,6 @@ test('two iPads meet, pick colours and smash the same town', async ({ browser })
   await button(a, 'Rosa').tap();
   await expect.poll(async () => (await coop(b)).friends.length).toBe(1);
   await expect.poll(async () => (await coop(a)).condition === (await coop(b)).condition).toBe(true);
-  expect(problems).toEqual([]);
-});
-
-test('one boxes the other, who has had enough after three in a row, hops and drops coins', async ({ browser }) => {
-  const [a, b] = await Promise.all([ipad(browser), ipad(browser)]);
-  for (const page of [a, b]) await button(page, 'Spela multiplayer').tap();
-  await button(a, 'Röd').tap();
-  await expect(button(b, 'Röd')).toBeDisabled();
-  await button(b, 'Blå').tap();
-  await expect.poll(async () => (await coop(a)).friends.length).toBe(1);
-  await a.keyboard.down('KeyF');
-  await expect.poll(() => coinsLying(b)).toBeGreaterThan(0);
-  await a.keyboard.up('KeyF');
-  await pickUpCoin(b);
-  const purse = async (page: Page) => Number(await page.locator('.purse').textContent());
-
-  // Out in the open. One takes a step towards the other, to face him.
-  await walk(a, OPEN.x, OPEN.z);
-  await walk(b, OPEN.x + 2.4, OPEN.z);
-  await b.waitForTimeout(600);
-  const coins = await purse(b), before = (await coop(b)).at;
-  expect(coins).toBeGreaterThan(0);
-  await walk(a, OPEN.x + 0.6, OPEN.z);
-  await a.waitForTimeout(150);
-  await a.keyboard.press('KeyF');
-  await a.waitForTimeout(500);
-  expect(await purse(b)).toBe(coins); // one is nothing to speak of
-  await a.keyboard.down('KeyF');
-  await a.waitForTimeout(900);
-  const pictures = [a.screenshot({ path: 'test-results/box-a.png' })];
-  await expect.poll(async () => (await coop(b)).at.x - before.x).toBeGreaterThan(0.8);
-  pictures.push(b.screenshot({ path: 'test-results/box-b.png' }));
-  await expect(b.locator('.purse.dropped')).toHaveText(String(Math.max(0, coins - tuning.box.strongCoins)));
-  await a.keyboard.up('KeyF');
-  await Promise.all(pictures);
   expect(problems).toEqual([]);
 });
 

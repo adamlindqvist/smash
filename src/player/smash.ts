@@ -1,11 +1,11 @@
-import { angleDelta, clamp } from '../core/math';
+import { clamp } from '../core/math';
 import type { AttackKind, Emitter } from '../core/events';
 import { tuning } from '../config/tuning';
 import type { InputState } from '../input/inputState';
 import type { Drive } from './controller';
 import { chooseTarget, type Aim, type Target } from './targeting';
 
-const s = tuning.smash, { box } = tuning, STEP = tuning.physics.step;
+const s = tuning.smash, STEP = tuning.physics.step;
 
 export interface Attack {
   kind: AttackKind;
@@ -37,8 +37,7 @@ export class Smash {
   private aim: Aim | null = null;
   private readonly glide = { x: 0, z: 0 };
 
-  /** `friends` can come and go. One right in front of him goes before anything else. */
-  constructor(private readonly targets: readonly Target[], private readonly events: Emitter, private readonly friends: () => readonly Target[] = () => []) {}
+  constructor(private readonly targets: readonly Target[], private readonly events: Emitter) {}
 
   /** One fixed step, before the player moves. */
   step(input: InputState, player: Player): void {
@@ -81,7 +80,7 @@ export class Smash {
     if (kind === 'slam') return;
 
     const timing = s[kind];
-    this.aim = this.choose(x, z, player.heading);
+    this.aim = chooseTarget(this.targets, x, z, player.heading);
     if (this.aim && this.aim.distance < 0.01) {
       // He stands on top of it: straight ahead and down, without gliding anywhere.
       this.aim.angle = player.heading;
@@ -93,20 +92,12 @@ export class Smash {
     }
   }
 
-  private choose(x: number, z: number, heading: number): Aim | null {
-    const thing = chooseTarget(this.targets, x, z, heading), friend = chooseTarget(this.friends(), x, z, heading, box.facing);
-    if (!friend || !thing) return friend ?? thing;
-    const between = !thing.target.isFragile && thing.distance < friend.distance && Math.abs(angleDelta(thing.angle, friend.angle)) < box.between;
-    return between ? thing : friend;
-  }
-
   private land(attack: Attack, player: Player, damage: number): void {
     attack.hitAt = attack.time;
     const { aim } = this;
     this.aim = null;
     if (!aim?.target.canBeHit) return;
     const p = aim.target.nearestPoint(player.position.x, player.position.z);
-    if (aim.target.isFriend && p.distance > box.escape) return;
     aim.target.hit({ x: p.x, z: p.z, dirX: Math.sin(aim.angle), dirZ: Math.cos(aim.angle), power: damage, source: 'fist', y: player.position.y });
   }
 
@@ -123,10 +114,10 @@ export class Smash {
     this.combo = 0;
     const { x, y, z } = player.position;
     this.events.emit('slam', { x, y: Math.max(0, y), z });
-    for (const target of [...this.targets, ...this.friends()]) {
+    for (const target of this.targets) {
       if (!target.canBeHit) continue;
       const p = target.nearestPoint(x, z);
-      if (p.distance > (target.isFriend ? box.slamRadius : s.slam.radius)) continue;
+      if (p.distance > s.slam.radius) continue;
       const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz);
       const dirX = d > 0.05 ? dx / d : Math.sin(player.heading), dirZ = d > 0.05 ? dz / d : Math.cos(player.heading);
       target.hit({ x: p.x, z: p.z, dirX, dirZ, power: p.distance < s.slam.innerRadius ? 2 : 1, source: 'slam', y });

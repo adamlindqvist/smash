@@ -2,7 +2,7 @@ import type { AttackKind, HitSource } from '../core/events';
 import type { Placement, Toys } from '../world/town';
 
 /** Raise this when the messages below change. */
-const VERSION = 3;
+const VERSION = 4;
 
 export const ATTACKS = ['punch', 'overhead', 'slam'] as const satisfies readonly AttackKind[];
 export const SOURCES = ['fist', 'slam', 'run', 'ball', 'chain'] as const satisfies readonly HitSource[];
@@ -23,11 +23,7 @@ export type Happening =
   | ['bounce', x: number, z: number, strength: number]
   | ['ball', ball: number, strength: number]
   /** One of the coins that came out of an object in that round was picked up. */
-  | ['coin', object: number, round: number, coin: number]
-  /** I boxed somebody (his `since`) in that direction, hard (1) or not (0). It is for him to say when he has had enough. */
-  | ['box', whom: number, dirX: number, dirZ: number, strong: number]
-  /** I had had enough and hopped, and dropped coins that landed at x, z, x, z ... The number tells them from those I drop another time. */
-  | ['boxed', drop: number, ...places: number[]];
+  | ['coin', object: number, round: number, coin: number];
 
 export type Message =
   /** How things are with me, `c` milliseconds on my clock, how many coins I have if any, and what has happened since last time. */

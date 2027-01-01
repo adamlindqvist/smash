@@ -73,12 +73,6 @@ export function attachAudio(events: Emitter, listener: Vec3Like): () => void {
     if (leaves) play('leaves', loud);
   });
   events.on('coin', (at) => play('coin', own(at)));
-  // The same thump as when anything else is hit. With the hop comes something that says that it was all in fun.
-  events.on('box', ({ strong, final, me, ...at }) => {
-    const loud = me ? 1 : own(at);
-    play('hit', loud * (final ? 1 : 0.7), (final ? 1 : 1.2) * (strong ? 0.9 : 1.05));
-    if (final) { play('boing', loud * 0.7, strong ? 1.1 : 1.3); speak(0.8, loud, 'voiceWoo', 'voiceHuh'); }
-  });
   events.on('slam', (at) => { play('boom', own(at)); speak(0.4, own(at), 'voiceWoo'); });
   events.on('fountain', (at) => play('water', near(at)));
   events.on('land', ({ speed, ...at }) => play('land', own(at) * clamp(speed / 12, 0.3, 1)));

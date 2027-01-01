@@ -31,17 +31,3 @@ export async function pickUpCoin(page: Page): Promise<void> {
 
 /** How many coins lie on the ground. */
 export const coinsLying = (page: Page) => page.evaluate(() => window.__coop!().coins.length);
-
-/** Runs straight to a place and stops there. */
-export async function walk(page: Page, x: number, z: number): Promise<void> {
-  await page.evaluate(async ([x, z, yaw]) => {
-    const { move } = window.__smash!.input!;
-    for (let end = Date.now() + 8_000; Date.now() < end; await new Promise(requestAnimationFrame)) {
-      const at = window.__smash!.focus, dx = x! - at.x, dz = z! - at.z, far = Math.hypot(dx, dz);
-      if (far < 0.25) break;
-      move.x = (dx * Math.cos(yaw!) - dz * Math.sin(yaw!)) / far;
-      move.y = (-dx * Math.sin(yaw!) - dz * Math.cos(yaw!)) / far;
-    }
-    move.x = move.y = 0;
-  }, [x, z, tuning.camera.yaw]);
-}
