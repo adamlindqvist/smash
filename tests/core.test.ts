@@ -27,20 +27,24 @@ describe('steady frames', () => {
   });
 });
 
-describe('thirty frames per second', () => {
+describe('about thirty frames per second', () => {
   const drawn = (refreshes: number[], half = true) => {
     const pacer = new FramePacer();
     return refreshes.map((t) => pacer.next(t, half)).filter((t) => t !== null);
   };
 
-  it.each([30, 60, 120])('spaces them evenly on a %i Hz screen, although Safari tells the time roughly', (hz) => {
+  it.each([[30, 30], [60, 30], [120, 40]])('spaces them evenly on a %i Hz screen, although Safari tells the time roughly', (hz, rate) => {
     const exact = Array.from({ length: hz * 4 }, (_, i) => Math.round((i * 1000) / hz + ((i * 7) % 4) * 0.5) / 1000), times = drawn(exact.slice(1).map((t, i) => t - exact[i]!));
-    expect(Math.abs(times.length - 120)).toBeLessThanOrEqual(1);
-    for (const t of times) expect(Math.abs(t - 1 / 30)).toBeLessThan(0.004);
+    expect(Math.abs(times.length - 4 * rate)).toBeLessThanOrEqual(1);
+    for (const t of times) expect(Math.abs(t - 1 / rate)).toBeLessThan(0.004);
   });
 
   it('loses no time, and draws at once when a refresh was missed', () => {
     expect(drawn([0.017, 0.034, 0.017, 0.016]).map((t) => t.toFixed(3))).toEqual(['0.051', '0.033']);
+  });
+
+  it('does not wait for one more refresh when a frame began after 25 ms', () => {
+    expect(drawn([0.025, 0.017, 0.017, 0.025])).toHaveLength(3);
   });
 
   it('draws at every refresh otherwise', () => {

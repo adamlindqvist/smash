@@ -210,7 +210,7 @@ Så når vi dit:
 
 Tre kvalitetsnivåer finns som fasta inställningar. Automatisk anpassning kommer i milstolpe 4.
 
-**Som det blev:** fem nivåer, och spelet växlar ned själv när mer än var tionde bildruta är sen. Räcker inte den lägsta nivån ritas jämna 30 bilder per sekund på nivån Låg. Det som passade iPaden sparas i en vecka. `?quality=low&fps=30` provar det direkt.
+**Som det blev:** fem nivåer, och spelet växlar ned själv när mer än var tionde bildruta är sen. Är även den lägsta nivån långt från 60 FPS ritas jämna 30. En iPad Pro från 2017 börjar på nivån Minst. Det som passade iPaden sparas i en vecka. `?quality=minimal&fps=30` provar 30 FPS direkt.
 
 ## 10. Steg i milstolpe 1
 

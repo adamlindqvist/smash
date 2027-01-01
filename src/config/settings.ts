@@ -7,7 +7,7 @@ interface Settings extends Pace { setPace(pace: Pace): void }
 /** What was found out about a device. `capped`: no level got it above 30 fps, so there is no point in trying them all again. */
 export interface Found extends Pace { capped: boolean }
 
-const PACE = 'smash.pace', DAY = 86_400_000;
+const PACE = 'smash.pace.2' /* what was found out before the levels were changed no longer holds */, DAY = 86_400_000;
 /** After this long the device gets another chance. It may just have been hot, or busy with something else. */
 const REMEMBERED = 7 * DAY;
 

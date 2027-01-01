@@ -19,7 +19,7 @@ it('remembers what suited the device, but not for ever', () => {
 
 it('starts afresh when there is rubbish in the storage, or none at all', () => {
   for (const rubbish of ['{', 'null', '{"quality":"toString","at":1}', '{"quality":"low"}']) {
-    stored.set('smash.pace', rubbish);
+    stored.set('smash.pace.2', rubbish);
     expect(rememberedPace(2), rubbish).toBeNull();
   }
   vi.stubGlobal('localStorage', { getItem() { throw new Error('off'); }, setItem() { throw new Error('off'); } });

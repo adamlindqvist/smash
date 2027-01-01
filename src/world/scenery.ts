@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { palette as c } from '../config/palette';
 import { block, castSimpleShadow, cylinder, lathe, nub, roundedBox, Sculpt, slab } from '../render/geometry';
+import type { Quality } from '../config/quality';
 import type { Materials } from '../render/materials';
 import { dropUnseen } from '../render/unseen';
 import { alongLoop, beachHeight, beachOpening, boardwalk, BOARDWALK_HALF_WIDTH, boardwalkDistance, BUOY_LINE, CITY_LINE, cityOpening, crossroads, FOREST_LINE, groundHeight, HALF_SIZE, HEDGE_LINE, isCity, KERB_WIDTH, LAWN_HEIGHT, loop, opening, roadDistance, seaDistance, streetDistance, TRAIL_HALF_WIDTH, trailDistance, trails } from './layout';
@@ -259,6 +260,7 @@ export interface SceneryPlan { paving: readonly Paving[]; flowers: readonly (rea
 export interface Scenery {
   group: THREE.Group;
   update(dt: number, camera: THREE.Vector3): void;
+  setQuality(quality: Quality): void;
   /** Draws all of it, in view or not, so that nothing has to be prepared the first time it is seen. */
   warm(visible: boolean): void;
 }
@@ -303,6 +305,7 @@ export function createScenery(materials: Materials, plan: SceneryPlan): Scenery 
   return {
     group,
     update(dt, camera) { field.update(camera); sea.update(dt); },
+    setQuality({ plainStuds }) { field.setPlain(plainStuds); },
     warm(visible) { group.traverse((o) => { o.frustumCulled = !visible; }); field.warm(visible); },
   };
 }

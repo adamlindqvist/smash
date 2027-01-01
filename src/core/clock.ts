@@ -45,8 +45,11 @@ export class SteadyFrames {
   }
 }
 
-/** Between three and four refreshes of a 120 Hz screen, and well between one and two at 60 Hz, however early they are said to be. */
-const HALF_RATE = 0.0265;
+/**
+ * Well between one and two refreshes at 60 Hz, however early they are said to be. Three at 120 Hz are enough: an iPad Pro often
+ * begins a frame after 25 ms, and waiting for the next refresh would make that one 42 ms.
+ */
+const HALF_RATE = 0.0225;
 
 /** Decides which refreshes of the screen get a new frame, for devices that are too slow for all of them. */
 export class FramePacer {

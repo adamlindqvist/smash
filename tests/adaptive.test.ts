@@ -38,16 +38,19 @@ it('helps a device that just misses every other refresh', () => {
   expect(run(onScreen({ high: 32, medium: 28, low: 22, lower: 18, minimal: 12 })).pace).toEqual(at('minimal'));
 });
 
-it('settles for 30 even frames, in a sharper picture, when no level reaches 60', () => {
-  const { pace, tried, kept } = run(onScreen({ high: 40, medium: 30, low: 24, lower: 18, minimal: 14 }, 4));
-  expect(tried).toEqual([at('low'), at('lower'), at('minimal'), at('low', true)]);
-  expect(pace).toEqual(at('low', true));
+it('settles for 30 even frames when no level comes near 60', () => {
+  const { pace, tried, kept } = run(onScreen({ high: 90, medium: 70, low: 45, lower: 36, minimal: 24 }, 12));
+  expect(tried).toEqual([at('low'), at('lower'), at('minimal'), at('minimal', true)]);
   expect(kept.at(-1)).toEqual({ ...pace, capped: false });
 });
 
+/** Measured on an iPad Pro 10.5", where frames come after 17 or 25 ms. It was played on both, and this was the better one. */
+it('stays on the lowest level at 50 uneven frames per second', () => {
+  expect(run((i) => (i % 5 < 2 ? 25 : 16.7), { start: at('minimal') })).toEqual({ pace: at('minimal'), tried: [], kept: [] });
+});
+
 it('steps down at 30 as well if it has to', () => {
-  expect(run(onScreen({ high: 60, medium: 50, low: 38, lower: 28, minimal: 20 }, 4), { start: at('low', true) }).pace).toEqual(at('lower', true));
-  expect(run(() => 45, { frames: 5000 }).pace).toEqual(at('minimal', true)); // and there it stays
+  expect(run(() => 45, { start: at('low', true), frames: 5000 }).pace).toEqual(at('minimal', true)); // and there it stays
 });
 
 it('does not mistake Low Power Mode for a slow device', () => {
@@ -59,8 +62,9 @@ it('does not mistake Low Power Mode for a slow device', () => {
 });
 
 it('starts low on older iPads only', () => {
-  expect(startQuality({ width: 834, height: 1112 }, true)).toBe('low'); // iPad Pro 10.5"
-  expect(startQuality({ width: 768, height: 1024 }, true)).toBe('low');
+  expect(startQuality({ width: 834, height: 1112 }, true)).toBe('minimal'); // iPad Pro 10.5"
+  expect(startQuality({ width: 768, height: 1024 }, true)).toBe('minimal');
+  expect(startQuality({ width: 810, height: 1080 }, true)).toBe('low'); // iPad 10.2"
   expect(startQuality({ width: 820, height: 1180 }, true)).toBe('medium'); // iPad Air
   expect(startQuality({ width: 393, height: 852 }, true)).toBe('medium'); // iPhone
   expect(startQuality({ width: 1024, height: 768 }, false)).toBe('medium');

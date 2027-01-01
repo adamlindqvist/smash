@@ -9,25 +9,28 @@ export interface Quality {
   shadowMapSize: number;
   /** The clearcoat layer gives the wet-plastic highlight but costs fill rate. */
   clearcoat: boolean;
+  /** Plainer studs on the ground. There are so many of them that they are nearly half of all triangles. */
+  plainStuds: boolean;
 }
 
 export const qualityLevels: Record<QualityName, Quality> = {
-  minimal: { maxDpr: 0.8, shadowMapSize: 1536, clearcoat: false },
-  lower: { maxDpr: 1, shadowMapSize: 1792, clearcoat: false },
-  low: { maxDpr: 1.15, shadowMapSize: 2048, clearcoat: false },
-  medium: { maxDpr: 1.5, shadowMapSize: 2816, clearcoat: true },
-  high: { maxDpr: 2, shadowMapSize: 3584, clearcoat: true },
+  minimal: { maxDpr: 0.8, shadowMapSize: 1152, clearcoat: false, plainStuds: true },
+  lower: { maxDpr: 1, shadowMapSize: 1792, clearcoat: false, plainStuds: false },
+  low: { maxDpr: 1.15, shadowMapSize: 2048, clearcoat: false, plainStuds: false },
+  medium: { maxDpr: 1.5, shadowMapSize: 2816, clearcoat: true, plainStuds: false },
+  high: { maxDpr: 2, shadowMapSize: 3584, clearcoat: true, plainStuds: false },
 };
 
 export const isQualityName = (name: unknown): name is QualityName => typeof name === 'string' && Object.hasOwn(qualityLevels, name);
 
 /**
- * Where to start. Web pages are not told which iPad they run on, but the ones with the smaller screens, up to the
- * iPad Pro 10.5" from 2017, are also the older ones. Starting low there spares them the first slow seconds.
+ * Where to start. Web pages are not told which iPad they run on, but the ones with the smaller screens are also the older
+ * ones. Starting low there spares them the first slow seconds. An iPad Pro 10.5" from 2017 only keeps up on the lowest level.
  */
 export function startQuality(screen: { width: number; height: number }, touch: boolean): QualityName {
   const short = Math.min(screen.width, screen.height), long = Math.max(screen.width, screen.height);
-  return touch && short >= 700 && long <= 1112 ? 'low' : 'medium';
+  if (!touch || short < 700 || long > 1112) return 'medium';
+  return short === 810 ? 'low' : 'minimal'; // the 10.2" ones came later than the rest
 }
 
 /** Per-frame ceilings, shadow pass included. The town needs more draw calls than the single car did. */

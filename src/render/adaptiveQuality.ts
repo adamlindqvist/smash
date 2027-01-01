@@ -9,15 +9,15 @@ const ON_TIME = 0.9;
 /** This many slow windows are needed, and this many good ones in a row before they are forgotten. */
 const ENOUGH = 2, FORGET = 3;
 const DOWN: Partial<Record<QualityName, QualityName>> = { high: 'medium', medium: 'low', low: 'lower', lower: 'minimal' };
-/** What to draw at 30 frames per second: with twice the time for each one there is no need for the blurriest picture. */
-const HALF: Pace = { quality: 'low', half: true };
+/** Slower than this in most frames, on the lowest level, and it is better to draw fewer of them. */
+const HOPELESS = 28;
 
 /**
  * Lowers the quality when the device cannot keep up. It never goes back up during a session: jumping
  * between levels is more disturbing than a slightly softer picture.
  *
- * If not even the lowest level reaches 60 frames per second, it settles for 30. Evenly spaced frames look far
- * smoother than more of them that come now early, now late.
+ * If the lowest level is far from 60 frames per second it settles for 30 even ones. Not if it is close, though: on an
+ * iPad Pro from 2017, 50 somewhat uneven frames looked better than 30.
  *
  * The exception is Low Power Mode, which holds every frame at exactly 33 ms however little there is to draw. A
  * device that just misses 60 Hz looks the same, so the only way to tell is to try: if not even the lowest level
@@ -67,7 +67,7 @@ export class AdaptiveQuality {
       this.change({ quality: this.before, half });
       this.before = null;
       this.capped = true;
-    } else if (!half) this.change(HALF);
+    } else if (!half && at(0.5) > HOPELESS) this.change({ quality, half: true });
   }
 
   private change(pace: Pace): void {
