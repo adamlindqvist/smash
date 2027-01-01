@@ -27,7 +27,7 @@ declare global {
     /** Only with ?test: puts Buster somewhere else. */
     __place?: (x: number, z: number) => void;
     /** Where the others are and how everything stands, for comparing iPads. */
-    __coop?: () => { friends: { x: number; y: number; z: number }[]; condition: string; coins: { x: number; z: number }[]; seek: SeekView };
+    __coop?: () => { friends: { x: number; y: number; z: number }[]; condition: string; coins: { x: number; z: number }[]; seek: SeekView; piggy: ReturnType<Game['piggy']> };
     /** Only with ?test: stands still between calls to `__fastForward`. */
     __paused?: boolean;
   }
@@ -53,7 +53,7 @@ export function publishFrame(renderer: WebGLRenderer, view: Game, input: InputSt
 
 /** Nothing secret and nothing that changes the game, so it is always there. */
 export function installCoopView(view: Game): void {
-  window.__coop = () => { return { friends: view.friends().map((at) => ({ ...at })), condition: view.condition(), coins: view.coins(), seek: view.seek() }; };
+  window.__coop = () => { return { friends: view.friends().map((at) => ({ ...at })), condition: view.condition(), coins: view.coins(), seek: view.seek(), piggy: view.piggy() }; };
 }
 
 let installed = false;

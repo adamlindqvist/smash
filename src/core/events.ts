@@ -29,6 +29,10 @@ export interface GameEvents {
   round: { over: boolean };
   /** That coin has leapt up over the head of whoever took it, and glitters there. */
   glitter: Vec3Like;
+  /** The full piggy bank came down here, hopped, was hit, or was smashed. */
+  pig: Vec3Like & { what: 'land' | 'hop' | 'hit' | 'open' };
+  /** A hat landed on his head. */
+  hat: Vec3Like;
   /** Both fists into the ground. */
   slam: Whose & Vec3Like;
   /** Water shoots up here for a while. */

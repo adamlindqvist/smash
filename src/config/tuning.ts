@@ -115,6 +115,24 @@ export const tuning = {
     /** Loose pieces do not stop it for this long after it has broken something. */
     passTime: 0.45,
   },
+  /** The big piggy bank that comes when enough coins have been saved. Prices are in `savings`. */
+  piggy: {
+    radius: 0.9,
+    height: 1.7,
+    /** It takes this many blows, hard or not. */
+    blows: 3,
+    /** Seconds from when it is full until it comes, and from when one was smashed until there can be another. */
+    comesAfter: 1,
+    nextAfter: 4,
+    fallHeight: 9,
+    fallTime: 0.5,
+    hopEvery: 1.15,
+    hopTime: 0.4,
+    hopHeight: 0.55,
+    /** When he has been farther away than this for so many seconds, it comes after him. */
+    tooFar: 11,
+    followsAfter: 2,
+  },
   chain: {
     /** Pieces set loose by pieces set loose by Buster can still break things; after that it stops. */
     maxGeneration: 2,

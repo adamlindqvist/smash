@@ -4,13 +4,16 @@ import { FollowCamera } from './camera/followCamera';
 import { SeeThrough } from './camera/seeThrough';
 import { Animator, type Motion } from './character/animator';
 import { createBuster } from './character/busterModel';
+import { Headwear } from './character/headwear';
 import type { Look } from './character/looks';
 import { Coop, type Wire } from './net/coop';
 import { describeWorld } from './net/protocol';
 import { useHint } from './config/hint';
 import type { Quality } from './config/quality';
+import { fullness, useSavings } from './config/savings';
 import { useScore } from './config/score';
-import { useSeek, type SeekView } from './config/seek';
+import { PHASE, useSeek, type SeekView } from './config/seek';
+import { useSession } from './config/session';
 import { tuning } from './config/tuning';
 import { FixedClock } from './core/clock';
 import { damp } from './core/math';
@@ -35,6 +38,7 @@ import { ShadowCulling } from './render/shadowCulling';
 import { Ball } from './toys/ball';
 import { LooseCoins } from './toys/coins';
 import { Crabs } from './toys/crabs';
+import { PiggyBank } from './toys/piggyBank';
 import { Trampolines } from './toys/trampoline';
 import { addGroundColliders } from './world/bounds';
 import { groundHeight, isSea, WATER_LEVEL } from './world/layout';
@@ -77,6 +81,8 @@ export interface Game {
   seek(): SeekView;
   /** Where coins lie; for the tests. */
   coins(): { x: number; z: number }[];
+  /** The big piggy bank, and whether he has a hat on; for the tests. */
+  piggy(): { state: PiggyBank['state']; hits: number; x: number; z: number; hat: boolean };
   /** Puts Buster somewhere else at once; only for tests and pictures. */
   place(x: number, z: number): void;
   dispose(): void;
@@ -92,12 +98,17 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   context.resting = new RestingShadows(scene, materials.plastic, objects);
   const fragile = objects.filter((o) => o.def.fragile), chain = new ChainReactions(objects, fragments);
   const trampolines = new Trampolines(scene, world, materials, events, toys.trampolines), balls = toys.balls.map((b) => new Ball(scene, world, materials, events, b, b.colors));
-  const player = new PlayerController(world), smash = new Smash([...objects, ...balls], events);
+  const savings = useSavings.getState, piggy: PiggyBank = new PiggyBank(scene, world, materials, events, { isFull: () => fullness(savings()) === 1, open: () => savings().open() }, objects, (...place) => coins.hasRoom(...place));
+  const player = new PlayerController(world), smash = new Smash([...objects, ...balls, piggy], events);
   world.step(); // lets the first movement query see the colliders
 
   const buster = createBuster(materials.plasticFigure), animator = new Animator(buster.rig);
   buster.mesh.renderOrder = DRAW_ORDER.buster;
   scene.add(buster.mesh);
+  const headwear = new Headwear(scene, materials.plastic, buster.rig);
+  headwear.wear(savings().worn);
+  headwear.onLanded = () => events.emit('hat', { ...player.position });
+  piggy.onOpened = (hat, at) => { if (hat) headwear.receive(hat, at); };
   const crabs = new Crabs(scene, materials, events, objects, toys.crabs);
   const coins = new LooseCoins(scene, materials, events, objects, toys.trampolines);
   context.onSmashed = (object, hit) => coins.drop(object, hit);
@@ -109,7 +120,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   const motion: Motion = { velocity: player.velocity, heading: 0, grounded: true, landingSpeed: 0, attack: null };
   // Shapes that are not in the scene yet but will be needed in the middle of the action.
   const samples = new THREE.Group();
-  for (const shape of [...bricks.shapes, ...placements.flatMap((p) => p.def.stages.flatMap((s) => Object.values(s.replace ?? {})))]) {
+  for (const shape of [...piggy.shapes, ...Object.values(headwear.shapes), ...bricks.shapes, ...placements.flatMap((p) => p.def.stages.flatMap((s) => Object.values(s.replace ?? {})))]) {
     const mesh = new THREE.Mesh(shape, materials.plastic);
     mesh.frustumCulled = false;
     samples.add(mesh);
@@ -166,7 +177,15 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     camera.kick(dirX, dirZ, big ? 1 : 0.65);
     if (big) camera.backOff();
   });
-  events.on('coin', ({ remote }) => { if (!remote) useScore.getState().earn(1); });
+  events.on('coin', ({ remote }) => { if (!remote) { useScore.getState().earn(1); savings().put(1); } });
+  events.on('pig', ({ x, z, what }) => {
+    if (what === 'hop') return;
+    camera.watch(x, z);
+    camera.kick(0, 1, what === 'open' ? 1 : 0.5);
+    if (what === 'land') return;
+    freeze = what === 'open' ? tuning.smash.bigHitStop : tuning.smash.hitStop;
+    if (what === 'open') camera.backOff();
+  });
   events.on('slam', ({ x, z, remote }) => {
     if (!remote) {
       freeze = tuning.smash.bigHitStop;
@@ -231,6 +250,8 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     fragments.step(seen, ...company);
     chain.step();
     coins.step(seen);
+    const { seek, lifting } = coop;
+    piggy.step(player, useSession.getState().screen === 'playing' && seek.phase === PHASE.over && !lifting.carries && !player.isCarried);
     for (const ball of balls) ball.step(seen, objects, company);
     let rebuilding = objects.reduce((n, o) => n + (o.state === 'rebuilding' ? 1 : 0), 0);
     for (const object of objects) {
@@ -262,6 +283,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       crabs.update(played, view, places);
       fragments.render(clock.alpha);
       coins.render(played, view);
+      piggy.render(played, view);
       for (const object of objects) object.render(dt);
       buster.mesh.position.set(view.x, view.y, view.z);
       buster.mesh.rotation.y = view.heading;
@@ -275,8 +297,10 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       motion.attack = smash.attack;
       motion.carrying = coop.lifting.carries;
       motion.riding = player.isCarried;
+      motion.hatted = headwear.isWorn;
       player.landingSpeed = 0;
       animator.update(motion, played);
+      headwear.update(dt, view.heading, coop.lifting.carries);
 
       for (const friend of coop.everybody) friend.render(dt, (x, z) => groundHeight(x, z) + trampolines.lift(x, z), view);
       const { lifting } = coop, within = smash.isIdle ? lifting.within : null, find = within !== null && coop.seek.wants(within.since), lift = lifting.carries || (within !== null && !find), hint = useHint.getState();
@@ -296,6 +320,8 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       seeThrough.warm(visible);
       firstFriend.warm(visible);
       coins.warm(visible);
+      piggy.warm(visible);
+      headwear.warm(visible);
       for (const mesh of [crabs.mesh, ...trampolines.meshes, ...balls.map((b) => b.mesh)]) { mesh.visible = true; mesh.frustumCulled = !visible; }
       for (const mesh of standing.meshes) mesh.frustumCulled = !visible;
       if (visible) scene.add(samples); else samples.removeFromParent();
@@ -319,9 +345,10 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     friends: () => coop.friends.map((f) => f.position),
     condition: () => objects.map((o) => (o.state === 'rebuilding' ? `${o.round}.0.${o.spotIndex}` : `${o.round}.${o.stage}.${o.spotIndex}`)).join(' '),
     reset,
-    newRound() { coop.seek.forget(0); reset(); forgetCoins(); }, // also when the town was shared and stayed as it was
+    newRound() { coop.seek.forget(0); reset(); forgetCoins(); piggy.leave(); }, // also when the town was shared and stayed as it was
     seek: useSeek.getState,
     coins: () => coins.places.map(({ x, z }) => ({ x, z })),
+    piggy: () => ({ state: piggy.state, hits: piggy.hits, x: piggy.position.x, z: piggy.position.z, hat: headwear.isWorn }),
     place(x, z) { player.place(x, z); camera.snap(player.position); },
     dispose() {
       detachKeyboard();
