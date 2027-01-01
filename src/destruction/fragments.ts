@@ -55,6 +55,8 @@ const size = new THREE.Vector3(), centre = new THREE.Vector3();
  */
 export class FragmentPool {
   private readonly items: Fragment[] = [];
+  /** So many may lie around at once. Each of them is simulated, and drawn by itself. */
+  limit = Infinity;
 
   constructor(world: RAPIER_NS.World, private readonly events: Emitter, capacity = t.capacity) {
     for (let i = 0; i < capacity; i++) {
@@ -101,6 +103,15 @@ export class FragmentPool {
     f.from.copy(mesh.position); f.to.copy(mesh.position);
     f.fromTurn.copy(mesh.quaternion); f.toTurn.copy(mesh.quaternion);
     mesh.visible = true;
+    this.makeRoom();
+  }
+
+  /** When there are more than `limit`, the oldest shrink away ahead of time. */
+  private makeRoom(): void {
+    const live = this.items.filter((f) => f.mesh && f.age < f.lifetime);
+    if (live.length <= this.limit) return;
+    live.sort((a, b) => b.age - a.age);
+    for (const f of live.slice(0, live.length - this.limit)) f.lifetime = f.age;
   }
 
   /** Takes a mesh back early, for example because its owner is being rebuilt. */

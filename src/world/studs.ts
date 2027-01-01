@@ -6,7 +6,7 @@ export const STUD_SPACING = 0.34;
 /** Chunks farther from the camera than this use the simple stud; the difference cannot be seen there. */
 const DETAIL_DISTANCE = 11.5;
 
-type Shape = 'detailed' | 'simple' | 'plain';
+export type Shape = 'detailed' | 'simple' | 'plain';
 
 /** Open-bottomed stud whose base is darker: a baked contact shadow, so studs need no real one. */
 function studGeometry(shape: Shape): THREE.BufferGeometry {
@@ -36,16 +36,15 @@ export interface Stud { x: number; y: number; z: number; color: number }
 export class StudField {
   readonly group = new THREE.Group();
   private warming = false;
-  private readonly shapes = { detailed: studGeometry('detailed'), simple: studGeometry('simple'), plain: studGeometry('plain') };
   private readonly chunks: { centre: THREE.Vector3; near: THREE.InstancedMesh; far: THREE.InstancedMesh }[] = [];
 
-  constructor(studs: readonly Stud[], material: THREE.Material, chunkSize: (stud: Stud) => number = () => 5) {
+  constructor(studs: readonly Stud[], material: THREE.Material, chunkSize: number, nearShape: Shape, farShape: Shape) {
     const cells = new Map<string, Stud[]>();
     for (const stud of studs) {
-      const size = chunkSize(stud), key = `${size},${Math.floor(stud.x / size)},${Math.floor(stud.z / size)}`, list = cells.get(key);
+      const key = `${Math.floor(stud.x / chunkSize)},${Math.floor(stud.z / chunkSize)}`, list = cells.get(key);
       if (list) list.push(stud); else cells.set(key, [stud]);
     }
-    const { detailed, simple } = this.shapes, m = new THREE.Matrix4(), color = new THREE.Color();
+    const nearStud = studGeometry(nearShape), farStud = studGeometry(farShape), m = new THREE.Matrix4(), color = new THREE.Color();
     for (const list of cells.values()) {
       const make = (geometry: THREE.BufferGeometry) => {
         const mesh = new THREE.InstancedMesh(geometry, material, list.length);
@@ -58,17 +57,8 @@ export class StudField {
         this.group.add(mesh);
         return mesh;
       };
-      const near = make(detailed), far = make(simple);
+      const near = make(nearStud), far = make(farStud);
       this.chunks.push({ centre: near.boundingSphere!.center, near, far });
-    }
-  }
-
-  /** Every stud one step simpler than usual. */
-  setPlain(plain: boolean): void {
-    const { detailed, simple, plain: plainest } = this.shapes;
-    for (const { near, far } of this.chunks) {
-      near.geometry = plain ? simple : detailed;
-      far.geometry = plain ? plainest : simple;
     }
   }
 

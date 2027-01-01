@@ -8,8 +8,8 @@ const LABEL: Record<QualityName, string> = { minimal: 'Minst', lower: 'Lägre', 
 /** Every level at full speed, and last what slow devices end up with. */
 const PACES: Pace[] = [...(Object.keys(qualityLevels) as QualityName[]).map((quality) => ({ quality, half: false })), { quality: 'minimal', half: true }];
 const name = ({ quality, half }: Pace) => LABEL[quality] + (half ? ', 30 FPS' : '');
-/** `codeMs`: how much of a frame goes to the game itself. The rest is drawing, and waiting for the screen. */
-type Result = [pace: Pace, frames: FrameSummary, codeMs: number];
+/** How many ms of a frame go to the game itself, and to telling the graphics chip what to draw. The rest is its own work, and waiting for the screen. */
+type Result = [pace: Pace, frames: FrameSummary, playMs: number, drawMs: number];
 const SETTLE_MS = 1500, MEASURE_MS = 9000;
 
 /** On-device performance readout with a self-running test of every quality level (?debug). */
@@ -24,8 +24,8 @@ export function createHud(renderer: THREE.WebGLRenderer, letBotPlay: (playing: b
   const testButton = find<HTMLButtonElement>('test'), qualityButton = find<HTMLButtonElement>('quality');
 
   let last = performance.now(), shownAt = last;
-  let recent: number[] = [];
-  let test: { index: number; startedAt: number; times: number[]; code: number[]; done: Result[]; before: Pace } | null = null;
+  let recent: number[] = [], playedAt = last;
+  let test: { index: number; startedAt: number; times: number[]; play: number; draw: number; done: Result[]; before: Pace } | null = null;
 
   const showQuality = () => { qualityButton.textContent = `Kvalitet: ${name(useSettings.getState())}`; };
   showQuality();
@@ -35,7 +35,7 @@ export function createHud(renderer: THREE.WebGLRenderer, letBotPlay: (playing: b
     setPace(PACES[(PACES.findIndex((p) => p.quality === quality && p.half === half) + 1) % PACES.length]!);
   };
   testButton.onclick = () => {
-    test = { index: 0, startedAt: performance.now(), times: [], code: [], done: [], before: useSettings.getState() };
+    test = { index: 0, startedAt: performance.now(), times: [], play: 0, draw: 0, done: [], before: useSettings.getState() };
     useSettings.getState().setPace(PACES[0]!);
     testButton.disabled = qualityButton.disabled = true;
     results.hidden = true;
@@ -44,9 +44,9 @@ export function createHud(renderer: THREE.WebGLRenderer, letBotPlay: (playing: b
 
   function finish(done: Result[], before: Pace): void {
     results.hidden = false;
-    results.innerHTML = '<tr><th>Nivå</th><th>FPS</th><th>Sämst</th><th>Sena</th><th>Kod</th></tr>' + done.map(([pace, s, codeMs]) =>
-      `<tr><td>${name(pace)}</td><td>${s.fps.toFixed(1)}</td><td>${s.worstMs.toFixed(0)} ms</td><td>${s.slowPercent.toFixed(0)} %</td><td>${codeMs.toFixed(1)}</td></tr>`).join('');
-    if (looksCapped(done.filter(([pace]) => !pace.half).map(([, s]) => s))) results.innerHTML += '<tr><td colspan="5">⚠️ Låst till 30 FPS. Stäng av lågeffektläget och testa igen.</td></tr>';
+    results.innerHTML = '<tr><th>Nivå</th><th>FPS</th><th>Sämst</th><th>Sena</th><th>Spel</th><th>Rita</th></tr>' + done.map(([pace, s, playMs, drawMs]) =>
+      `<tr><td>${name(pace)}</td><td>${s.fps.toFixed(1)}</td><td>${s.worstMs.toFixed(0)} ms</td><td>${s.slowPercent.toFixed(0)} %</td><td>${playMs.toFixed(1)}</td><td>${drawMs.toFixed(1)}</td></tr>`).join('');
+    if (looksCapped(done.filter(([pace]) => !pace.half).map(([, s]) => s))) results.innerHTML += '<tr><td colspan="6">⚠️ Låst till 30 FPS. Stäng av lågeffektläget och testa igen.</td></tr>';
     testButton.disabled = qualityButton.disabled = false;
     testButton.textContent = 'Testa igen';
     useSettings.getState().setPace(before);
@@ -61,11 +61,11 @@ export function createHud(renderer: THREE.WebGLRenderer, letBotPlay: (playing: b
     testButton.textContent = `Testar ${test.index + 1}/${PACES.length} …`;
     if (elapsed < SETTLE_MS + MEASURE_MS) return;
     const pace = PACES[test.index]!;
-    test.done.push([pace, summarize(test.times, pace.half ? SLOW_HALF_MS : SLOW_FRAME_MS), test.code.reduce((a, b) => a + b, 0) / (test.code.length || 1)]);
+    test.done.push([pace, summarize(test.times, pace.half ? SLOW_HALF_MS : SLOW_FRAME_MS), test.play / test.times.length, test.draw / test.times.length]);
     if (++test.index === PACES.length) return finish(test.done, test.before);
     test.startedAt = now;
     test.times = [];
-    test.code = [];
+    test.play = test.draw = 0;
     useSettings.getState().setPace(PACES[test.index]!);
   }
 
@@ -84,8 +84,9 @@ export function createHud(renderer: THREE.WebGLRenderer, letBotPlay: (playing: b
       recent = [];
       shownAt = now;
     },
-    /** Call when everything for the frame has been handed over to be drawn. */
-    done() { if (test && test.times.length > 0) test.code.push(performance.now() - last); },
+    /** Call when the game has moved on, and again when everything has been handed over to be drawn. */
+    played() { playedAt = performance.now(); },
+    drawn() { if (test && test.times.length > 0) { test.play += playedAt - last; test.draw += performance.now() - playedAt; } },
     dispose() { unsubscribe(); root.remove(); },
   };
 }

@@ -9,16 +9,18 @@ export interface Quality {
   shadowMapSize: number;
   /** The clearcoat layer gives the wet-plastic highlight but costs fill rate. */
   clearcoat: boolean;
-  /** Plainer studs on the ground. There are so many of them that they are nearly half of all triangles. */
+  /** Plainer studs on the ground, in fewer and larger chunks. */
   plainStuds: boolean;
+  /** How many loose pieces there may be at once. In the middle of wild play they are what costs the processor most. */
+  loosePieces: number;
 }
 
 export const qualityLevels: Record<QualityName, Quality> = {
-  minimal: { maxDpr: 0.8, shadowMapSize: 1152, clearcoat: false, plainStuds: true },
-  lower: { maxDpr: 1, shadowMapSize: 1792, clearcoat: false, plainStuds: false },
-  low: { maxDpr: 1.15, shadowMapSize: 2048, clearcoat: false, plainStuds: false },
-  medium: { maxDpr: 1.5, shadowMapSize: 2816, clearcoat: true, plainStuds: false },
-  high: { maxDpr: 2, shadowMapSize: 3584, clearcoat: true, plainStuds: false },
+  minimal: { maxDpr: 0.8, shadowMapSize: 1152, clearcoat: false, plainStuds: true, loosePieces: 24 },
+  lower: { maxDpr: 1, shadowMapSize: 1792, clearcoat: false, plainStuds: false, loosePieces: Infinity },
+  low: { maxDpr: 1.15, shadowMapSize: 2048, clearcoat: false, plainStuds: false, loosePieces: Infinity },
+  medium: { maxDpr: 1.5, shadowMapSize: 2816, clearcoat: true, plainStuds: false, loosePieces: Infinity },
+  high: { maxDpr: 2, shadowMapSize: 3584, clearcoat: true, plainStuds: false, loosePieces: Infinity },
 };
 
 export const isQualityName = (name: unknown): name is QualityName => typeof name === 'string' && Object.hasOwn(qualityLevels, name);

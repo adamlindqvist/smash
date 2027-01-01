@@ -42,6 +42,7 @@ function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setDpr: 
     applyMaterialQuality(materials, quality);
     lighting.setQuality(quality);
     scenery.setQuality(quality);
+    view.setQuality(quality);
     setDpr(Math.min(window.devicePixelRatio, quality.maxDpr));
   };
   applyQuality();
@@ -88,8 +89,9 @@ export function Stage({ input }: { input: InputState }) {
       stage.lighting.fit(camera);
     }
     stage.lighting.follow(camera);
+    hud?.played();
     gl.render(scene, camera);
-    hud?.done();
+    hud?.drawn();
     stage.drawn = `${gl.domElement.width}x${gl.domElement.height}`;
   }, 1); // a priority tells fiber that we draw the picture ourselves, and can leave it be
   return null;

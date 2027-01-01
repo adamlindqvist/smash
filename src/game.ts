@@ -8,6 +8,7 @@ import type { Look } from './character/looks';
 import { Coop, type Wire } from './net/coop';
 import { describeWorld } from './net/protocol';
 import { useHint } from './config/hint';
+import type { Quality } from './config/quality';
 import { useScore } from './config/score';
 import { useSeek, type SeekView } from './config/seek';
 import { tuning } from './config/tuning';
@@ -18,6 +19,7 @@ import { ChainReactions } from './destruction/chain';
 import { Destructible, type DestructionContext } from './destruction/destructible';
 import { FragmentPool } from './destruction/fragments';
 import { LooseBricks } from './destruction/looseBricks';
+import { RestingShadows } from './destruction/restingShadows';
 import { Standing } from './destruction/standing';
 import type { ObjectKind } from './destruction/types';
 import { DRAW_ORDER } from './fx/drawOrder';
@@ -58,6 +60,7 @@ export interface Game {
   /** Shows one of everything for a frame behind the loading picture, so nothing stutters the first time it appears. */
   warm(visible: boolean): void;
   stats(): GameStats;
+  setQuality(quality: Quality): void;
   /** Changes Buster's colours. */
   setLook(look: Look): void;
   /** Identifies this town to the friend's iPad. */
@@ -86,6 +89,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   const bricks = new LooseBricks(scene, materials, fragments, placements.flatMap((p) => [...p.def.bits]));
   const standing = new Standing(placements.map((p) => p.def), materials), context: DestructionContext = { scene, world, fragments, bricks, events, materials, standing };
   const objects = placements.map(({ def, spots }) => new Destructible(context, def, spots));
+  context.resting = new RestingShadows(scene, materials.plastic, objects);
   const fragile = objects.filter((o) => o.def.fragile), chain = new ChainReactions(objects, fragments);
   const trampolines = new Trampolines(scene, world, materials, events, toys.trampolines), balls = toys.balls.map((b) => new Ball(scene, world, materials, events, b, b.colors));
   const player = new PlayerController(world), smash = new Smash([...objects, ...balls], events);
@@ -309,6 +313,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       }
       return { bodies: world.bodies.len(), colliders: world.colliders.len(), fragments: fragments.activeCount, objects: objects.length, destroyed, byKind, states, rescues };
     },
+    setQuality({ loosePieces }) { fragments.limit = loosePieces; },
     setLook: buster.setLook,
     world: worldName,
     friends: () => coop.friends.map((f) => f.position),

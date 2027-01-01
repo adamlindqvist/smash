@@ -296,17 +296,18 @@ export function createScenery(materials: Materials, plan: SceneryPlan): Scenery 
   add(beach, false);
   for (const s of [...corners, ...quarters]) add(s, false);
   for (const side of sides) add(side, true);
-  // The forest and the beach have fewer studs, so there they can be drawn in larger chunks.
-  const field = new StudField(studs, materials.groundSwarm, ({ x, z }) => (z < -HEDGE_LINE || x > HEDGE_LINE + 1 ? 5 * PLATE : 6.8));
-  group.add(field.group, ...woods(materials), ...createSkyline(materials));
+  // Small chunks leave out more of what is out of view. Large ones are for devices where every draw call costs more than the studs in it.
+  const field = new StudField(studs, materials.groundSwarm, 5 * PLATE, 'detailed', 'simple'), plainField = new StudField(studs, materials.groundSwarm, 10 * PLATE, 'simple', 'plain'), fields = [field, plainField];
+  plainField.group.visible = false;
+  group.add(field.group, plainField.group, ...woods(materials), ...createSkyline(materials));
   group.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
   const sea = createSea(materials);
   group.add(sea.group);
   return {
     group,
-    update(dt, camera) { field.update(camera); sea.update(dt); },
-    setQuality({ plainStuds }) { field.setPlain(plainStuds); },
-    warm(visible) { group.traverse((o) => { o.frustumCulled = !visible; }); field.warm(visible); },
+    update(dt, camera) { for (const f of fields) if (f.group.visible) f.update(camera); sea.update(dt); },
+    setQuality({ plainStuds }) { field.group.visible = !plainStuds; plainField.group.visible = plainStuds; },
+    warm(visible) { group.traverse((o) => { o.frustumCulled = !visible; }); for (const f of fields) f.warm(visible); },
   };
 }
 

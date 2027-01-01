@@ -10,6 +10,7 @@ import type { ShadowCulling } from '../render/shadowCulling';
 import { groundHeight } from '../world/layout';
 import type { FragmentPool } from './fragments';
 import type { LooseBricks } from './looseBricks';
+import type { RestingShadows } from './restingShadows';
 import type { Standing } from './standing';
 import type { DestructibleDef, LaunchDef, PartDef, Spot, StageDef } from './types';
 
@@ -58,6 +59,8 @@ export interface DestructionContext {
   materials: Materials;
   /** Draws what is left of damaged things. Without it they are drawn part by part. */
   standing?: Standing;
+  /** The same for the shadows of what is whole and stands still. */
+  resting?: RestingShadows;
   /** For keeping two iPads alike: called when something here is hit or begins to be rebuilt, but not when it follows the other iPad. */
   onHit?: (object: Destructible, hit: Hit) => void;
   onRebuild?: (object: Destructible) => void;
@@ -348,6 +351,11 @@ export class Destructible {
   cull(culling: ShadowCulling): void {
     const { spot, outline } = this, room = this.state === 'rebuilding' ? 2 : 0.4; // it sways, and pieces drop in from above
     this.root.visible = culling.matters(spot.x, spot.z, outline.height + room, outline.radius + room);
+    const { resting } = this.context, rests = this.state === 'whole' && this.root.atRest;
+    if (resting && rests === this.solidMesh.castShadow) {
+      this.solidMesh.castShadow = !rests;
+      resting.show(this, rests);
+    }
     if (this.state === 'whole') return;
     if (this.joined && this.root.visible) this.joined.castShadow = culling.showsShadowOf(this.joined);
     for (const { mesh, attached, shades } of this.parts) if (shades && mesh.visible && !(attached && (this.joined || !this.root.visible))) mesh.castShadow = culling.showsShadowOf(mesh);
