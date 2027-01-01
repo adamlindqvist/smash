@@ -227,6 +227,21 @@ const sounds = {
     }
     return [out, 0.6];
   },
+  /** The piggy bank: two short snorts through the nose. */
+  oink() {
+    const out = silence(0.42);
+    for (const [at, hz, length] of [[0, 210, 0.15], [0.19, 250, 0.2]]) {
+      const snort = voice(length, (u) => hz * (0.85 + 0.45 * Math.sin(Math.PI * u)), [[420, 1], [1150, 0.7], [1900, 0.3]], 0.5);
+      add(out, at, length, (t) => (snort[Math.round(t * RATE)] ?? 0) * (0.6 + 0.4 * Math.sin(t * 190)));
+    }
+    return [out, 0.6];
+  },
+  /** A new hat rises: ta-ta-ta-taaa. */
+  fanfare() {
+    const out = silence(1.7);
+    for (const [at, hz, gain, length] of [[0.12, 523, 0.7, 0.25], [0.26, 659, 0.75, 0.25], [0.4, 784, 0.8, 0.25], [0.56, 1047, 1, 1.1], [0.56, 784, 0.5, 1.1], [0.56, 1319, 0.45, 1.1]]) chime(out, at, hz, gain, length);
+    return [out, 0.6];
+  },
 };
 
 function wav(samples, peak) {

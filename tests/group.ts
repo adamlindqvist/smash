@@ -7,7 +7,7 @@ import { Destructible, type DestructionContext } from '../src/destruction/destru
 import { FragmentPool } from '../src/destruction/fragments';
 import { LooseBricks } from '../src/destruction/looseBricks';
 import { createInputState } from '../src/input/inputState';
-import { Coop, type Wire } from '../src/net/coop';
+import { Coop, type CoopParts, type Wire } from '../src/net/coop';
 import type { Member } from '../src/net/roster';
 import { PlayerController } from '../src/player/controller';
 import { Friend } from '../src/player/friend';
@@ -83,11 +83,11 @@ export class Group {
     events.on('coin', ({ remote }) => { if (!remote) purse.mine++; });
     const coins = new LooseCoins(scene, materials, events, objects, plan.toys.trampolines);
     context.onSmashed = (object, hit) => coins.drop(object, hit);
-    const coop = new Coop(wire, 'same', { context, objects, balls, trampolines, player, smash, events, spare: [], newFriend: () => new Friend(scene, materials.plastic), footfall() {}, onJoined() {}, onMoved() {}, onSeek: (view) => { town.view = view; }, coins: () => purse.mine, onCoins: (from, n) => { purse.theirs[from] = n; }, takeCoin: (...coin) => coins.take(...coin) }, clock);
+    const coop = new Coop(wire, 'same', { context, objects, balls, trampolines, player, smash, events, spare: [], newFriend: () => new Friend(scene, world, materials, events), footfall() {}, onJoined() {}, onMoved() {}, onSeek: (view) => { town.view = view; }, belongings: () => town.belongings, coins: () => purse.mine, onCoins: (from, n) => { purse.theirs[from] = n; }, takeCoin: (...coin) => coins.take(...coin) }, clock);
     coins.onTaken = (...coin) => coop.tookCoin(...coin);
     world.step();
     const town = {
-      id, wire, view: NO_SEEK, members: [] as Member[], objects, balls, player, input, coop, events, purse, coins,
+      id, wire, view: NO_SEEK, belongings: { hat: null, pig: undefined } as ReturnType<CoopParts['belongings']>, members: [] as Member[], objects, balls, player, input, coop, events, purse, coins,
       condition: () => objects.map((o) => `${o.round}.${o.state === 'rebuilding' ? 0 : o.stage}.${o.spotIndex}`).join(' '),
       step() {
         coop.update(clock());
@@ -97,6 +97,7 @@ export class Group {
         fragments.step(player, ...company);
         chain.step();
         coins.step(player);
+        for (const friend of coop.everybody) { friend.step(player.position); friend.render(STEP, () => 0, player.position); }
         for (const ball of balls) ball.step(player, objects, company);
         let rebuilding = objects.filter((o) => o.state === 'rebuilding').length;
         for (const o of objects) { const before = o.state; o.step(player.position, rebuilding >= 2, places, leads); if (before === 'gone' && o.state === 'rebuilding') rebuilding++; }

@@ -6,11 +6,12 @@ import type { Smash } from '../player/smash';
 import type { Ball } from '../toys/ball';
 import type { Trampolines } from '../toys/trampoline';
 import { chooseTarget } from '../player/targeting';
+import { HAT_NAMES, type HatName } from '../config/savings';
 import type { SeekView } from '../config/seek';
 import { HideAndSeek, type Mate } from './hideAndSeek';
 import { Lifting, type Liftable } from './lifting';
 import { Playout } from './playout';
-import { ATTACKS, read, short, SOURCES, type BallState, type Blow, type Body, type Happening, type Message, type ObjectState, type PartState } from './protocol';
+import { ATTACKS, read, short, SOURCES, type BallState, type Blow, type Body, type Happening, type Message, type ObjectState, type PartState, type PigState } from './protocol';
 import type { Member } from './roster';
 
 /** Milliseconds between reports: while something happens, and when all is still. The free plan of the relay is counted in messages. */
@@ -48,6 +49,8 @@ export interface CoopParts {
   footfall(kind: 'jump' | 'land' | 'step', at: Vec3Like, speed: number, remote: boolean): void;
   /** How many coins this player has. */
   coins(): number;
+  /** The hat this player wears, and his big piggy bank if it is out. */
+  belongings(): { hat: HatName | null; pig: PigState | undefined };
   /** Told now and then how many somebody else has. */
   onCoins(id: string, coins: number): void;
   /** Somebody else picked up a coin that lies here as well. */
@@ -110,6 +113,8 @@ export class Coop {
 
   jumped(): void { this.tell(['jump']); }
   tookCoin(object: number, round: number, n: number): void { this.tell(['coin', object, round, n]); }
+  /** This player smashed his piggy bank. */
+  opened(hat: HatName | null, { x, z }: { x: number; z: number }): void { this.tell(['gift', short(x), short(z), hat ? HAT_NAMES.indexOf(hat) + 1 : 0]); }
   landed(speed: number): void { this.tell(['land', short(speed)]); }
 
   /** Somebody else is in the same town. */
@@ -154,11 +159,12 @@ export class Coop {
       this.lastBalls[i] = text;
       moved.push(state);
     });
-    const { r, h } = this.seek.told, current = JSON.stringify([body, blow, coins, up, r?.slice(0, 6), h]);
+    const { hat, pig } = this.parts.belongings(), w = hat ? HAT_NAMES.indexOf(hat) + 1 : 0;
+    const { r, h } = this.seek.told, current = JSON.stringify([body, blow, coins, up, w, pig, r?.slice(0, 6), h]);
     if (current === this.last && !moved.length && !this.happened.length && !still) return;
     this.last = current;
     this.sentAt = now;
-    this.say({ t: 's', c: Math.round(now), p: body, ...(coins && { n: coins }), ...(up && { u: up }), ...(blow && { a: blow }), ...(moved.length && { b: moved }), ...(r && { r }), ...(h && { h }), ...(this.happened.length && { e: this.happened }) });
+    this.say({ t: 's', c: Math.round(now), p: body, ...(coins && { n: coins }), ...(up && { u: up }), ...(w && { w }), ...(pig && { g: pig }), ...(blow && { a: blow }), ...(moved.length && { b: moved }), ...(r && { r }), ...(h && { h }), ...(this.happened.length && { e: this.happened }) });
     this.happened = [];
   }
 
@@ -234,7 +240,7 @@ export class Coop {
   }
 
   /** Its time has come: does here what was done there. */
-  private reached(peer: Peer, { p, n = 0, u = 0, b = [], e = [], r, h: part }: Report): void {
+  private reached(peer: Peer, { p, n = 0, u = 0, w = 0, g, b = [], e = [], r, h: part }: Report): void {
     const { id, friend } = peer;
     peer.carriedBy = u;
     peer.part = part;
@@ -261,7 +267,9 @@ export class Coop {
       case 'rustle': this.seek.hearRustle(h[1], h[2] === 1); break;
       case 'catch': if (h[1] === this.me) this.seek.caught(); break;
       case 'found': this.seek.hearFound(friend.position); break;
+      case 'gift': friend.opened(HAT_NAMES[h[3] - 1] ?? null, h[1], h[2]); break;
     }
+    friend.has(HAT_NAMES[w - 1] ?? null, g);
     if (r) this.seek.hear(r, ![...this.peers.values()].some((other) => other.since < peer.since && !other.silent) && peer.since < this.me);
   }
 

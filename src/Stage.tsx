@@ -5,6 +5,7 @@ import { palette } from './config/palette';
 import { qualityLevels } from './config/quality';
 import { looks } from './character/looks';
 import { useSession } from './config/session';
+import { useWardrobe } from './config/wardrobe';
 import { adapts, found, rememberPace, useSettings } from './config/settings';
 import { FramePacer, SteadyFrames } from './core/clock';
 import { Bot } from './debug/bot';
@@ -77,7 +78,7 @@ export function Stage({ input }: { input: InputState }) {
     // Two frames with everything visible, then the real start; the loading picture hides it.
     if (stage.frame === 2) { stage.view.warm(false); stage.scenery.warm(false); }
     if (stage.frame > 60 && !hud?.testing) stage.adaptive?.frame(measured * 1000);
-    if (useSession.getState().screen !== 'playing') clearInput(input); // nobody steers him from the menu
+    if (useSession.getState().screen !== 'playing' || useWardrobe.getState().open) clearInput(input); // nobody steers him from the menus
     if (stage.botPlays && stage.frame > 5 && !window.__paused) stage.bot.update(delta, stage.view.focus);
     stage.view.update(stage.frame < 3 || window.__paused ? 0 : Math.min(delta, MAX_FRAME), camera);
     if (stage.frame < 2) { stage.view.warm(true); stage.scenery.warm(true); }

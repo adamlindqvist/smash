@@ -15,10 +15,11 @@ const open: Page[] = [];
 test.afterEach(async () => { await Promise.all(open.splice(0).map((p) => p.context().close())); });
 
 /** An iPad of its own: nothing shared with the other one but the relay. */
-async function ipad(browser: Browser, hasTouch = true): Promise<Page> {
+async function ipad(browser: Browser, hasTouch = true, savings?: { coins: number; hats: string[]; worn: string | null }): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1180, height: 820 }, hasTouch })).newPage();
   open.push(page);
   page.on('pageerror', (e) => problems.push(e.message));
+  if (savings) await page.addInitScript((saved) => localStorage.setItem('smash.savings', saved), JSON.stringify(savings));
   await page.goto(`/?relay=${relay}`);
   await ready(page);
   return page;
@@ -87,6 +88,37 @@ test('one lifts the other, who sits up there until he hops off', async ({ browse
   await b.keyboard.press('Space');
   await expect.poll(async () => (await coop(b)).at.y).toBeLessThan(0.3);
   await expect.poll(async () => (await coop(a)).friends[0]!.y).toBeLessThan(0.3);
+  expect(problems).toEqual([]);
+});
+
+test('everybody sees the hats and the piggy banks of the others', async ({ browser }) => {
+  const [a, b] = await Promise.all([ipad(browser, true, { coins: 25, hats: [], worn: null }), ipad(browser, true, { coins: 0, hats: ['fire', 'propeller', 'pirate'], worn: 'pirate' })]);
+  const belongings = async (page: Page) => (await coop(page)).belongings[0];
+  for (const page of [a, b]) await button(page, 'Spela multiplayer').tap();
+  await button(a, 'Röd').tap();
+  await expect(button(b, 'Röd')).toBeDisabled();
+  await button(b, 'Gul').tap();
+  await expect.poll(() => belongings(a)).toMatchObject({ hat: 'pirate' });
+  await expect.poll(() => belongings(b)).toMatchObject({ hat: null, pig: 'waiting', hits: 0 });
+
+  // Right up to it, and then until it breaks.
+  const { piggy } = await coop(a), { at } = await coop(a), far = Math.hypot(piggy.x - at.x, piggy.z - at.z), near = (far - 1.9) / far;
+  await walk(a, at.x + (piggy.x - at.x) * near, at.z + (piggy.z - at.z) * near);
+  await b.screenshot({ path: 'test-results/pig-b.png' });
+  await a.keyboard.down('KeyF');
+  await expect.poll(async () => (await belongings(b))?.hat, { intervals: [30] }).toBe('fire');
+  await a.keyboard.up('KeyF');
+  await b.waitForTimeout(1300);
+  await Promise.all([a.screenshot({ path: 'test-results/gift-a.png' }), b.screenshot({ path: 'test-results/gift-b.png' })]);
+  await b.waitForTimeout(2200);
+  expect(await belongings(b)).toMatchObject({ hat: 'fire', pig: 'away' });
+
+  await button(b, 'Hattar').tap();
+  await button(b, 'Propellerkeps').tap();
+  await expect.poll(async () => (await belongings(a))?.hat).toBe('propeller');
+  await Promise.all([a.screenshot({ path: 'test-results/hats-a.png' }), b.screenshot({ path: 'test-results/hats-b.png' })]);
+  await button(b, 'Ingen hatt').tap();
+  await expect.poll(async () => (await belongings(a))?.hat).toBeNull();
   expect(problems).toEqual([]);
 });
 
@@ -180,7 +212,7 @@ test('both get on again by themselves when the network fails', async ({ browser 
 
 test('five Busters going wild side by side stay within the frame budget, and a sixth plays alone', { tag: '@long' }, async ({ browser }) => {
   test.setTimeout(90_000);
-  const pages = await Promise.all(Array.from({ length: 5 }, () => ipad(browser))), a = pages[0]!;
+  const pages = await Promise.all(['fire', 'propeller', 'pirate', 'chef', 'viking'].map((hat) => ipad(browser, true, { coins: 0, hats: [hat], worn: hat }))), a = pages[0]!;
   for (const [i, look] of ['Grön', 'Blå', 'Röd', 'Gul', 'Rosa'].entries()) {
     await button(pages[i]!, 'Spela multiplayer').tap();
     await button(pages[i]!, look).tap();

@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { NeutralToneMapping } from 'three';
 import { tuning } from './config/tuning';
 import { useSession } from './config/session';
+import { useWardrobe } from './config/wardrobe';
 import { createInputState } from './input/inputState';
 import { pickShadowType } from './render/shadowSupport';
 import { Stage } from './Stage';
@@ -12,6 +13,7 @@ import { Menu } from './ui/Menu';
 import { Purse } from './ui/Purse';
 import { ReloadButton } from './ui/ReloadButton';
 import { Seek } from './ui/Seek';
+import { Wardrobe } from './ui/Wardrobe';
 import { RotateHint } from './ui/RotateHint';
 import { HideButton, TouchOverlay } from './ui/TouchOverlay';
 
@@ -21,7 +23,7 @@ const params = new URLSearchParams(location.search);
 const hasTouch = params.has('touch') || matchMedia('(any-pointer: coarse)').matches;
 
 export function App() {
-  const input = useMemo(createInputState, []), playing = useSession((s) => s.screen === 'playing');
+  const input = useMemo(createInputState, []), playing = useSession((s) => s.screen === 'playing'), dressing = useWardrobe((s) => s.open);
   const shadows = useMemo(() => ({ type: pickShadowType() }), []);
   return (
     <>
@@ -32,12 +34,13 @@ export function App() {
       >
         <Stage input={input} />
       </Canvas>
-      {hasTouch && playing && <TouchOverlay input={input} />}
+      {hasTouch && playing && !dressing && <TouchOverlay input={input} />}
       {!hasTouch && playing && <HideButton input={input} />}
       <Seek input={input} />
       <HomeButton />
       <Company />
       <Purse />
+      <Wardrobe />
       <Menu />
       <ReloadButton />
       {hasTouch && <RotateHint />}

@@ -15,7 +15,7 @@ import { Trails } from './trails';
 const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush', 'palm']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp', 'palm', 'parasol', 'signal']), BUILDINGS: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['house', 'tower', 'shop', 'frame']);
 
 /** What flies off somebody who was found. Not his own colours: nothing of him breaks. */
-const CONFETTI = [c.coin, c.white, c.coinLight, c.blue, c.carRed];
+const CONFETTI = [c.coin, c.white, c.coinLight, c.blue, c.carRed], SHARDS = [c.pig, c.pig, c.pigDark, c.coin];
 const TAU = Math.PI * 2, TRAIL_TIME = 0.42, DROPS_PER_SECOND = 75;
 /** How many handfuls of confetti for somebody who is found, and seconds between them. */
 const POPS = 7, POP_EVERY = 0.11;
@@ -75,12 +75,29 @@ export class FxSystem {
     events.on('lift', ({ x, y, z }) => this.glints.sparkle(x, surfaceHeight(x, z) + y + 2.6, z));
     // Dust from under it, as when anything else is bumped into.
     events.on('rustle', ({ x, z, giggle }) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; this.dust.puff(x + Math.cos(a), surfaceHeight(x, z), z + Math.sin(a), giggle ? 0.13 : 0.2, Math.cos(a) * 3, Math.sin(a) * 3, 3); } });
-    events.on('found', ({ x, y, z, who }) => {
+    events.on('found', ({ x, y, z, who }) => this.celebrate(x, y, z, who));
+    events.on('pig', ({ x, z, what, empty }) => {
       const floor = surfaceHeight(x, z);
-      this.bursts.show(x, floor + y + 1.6, z, 2.3, false);
-      for (const [radius, time] of [[6.5, 0.7], [4.4, 0.55], [2.6, 0.4]] as const) this.rings.show(x, floor + 0.06, z, radius, time);
-      this.glints.sparkle(x, floor + y + 2.2, z, 16);
-      this.parties.push({ who, floor, age: 0, pops: 0 });
+      if (what === 'hop') { this.glints.sparkle(x, floor + 2.1, z); return; }
+      if (what === 'open') {
+        if (empty) { this.celebrate(x, 0, z, { x, y: 0, z }); return; }
+        // Short, and then out of the way: what comes out of it is what matters.
+        this.debris.throw(14, x, 1, z, 0, 0, 1.2, floor, SHARDS);
+        this.bursts.show(x, floor + 1.1, z, 2, false);
+        this.rings.show(x, floor + 0.06, z, 5, 0.6);
+        return;
+      }
+      this.rings.show(x, floor + 0.05, z, 3.4, 0.45);
+      for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU; this.dust.puff(x + Math.cos(a) * 0.8, floor, z + Math.sin(a) * 0.8, 0.24, Math.cos(a) * 5, Math.sin(a) * 5, 3); }
+      if (what === 'land') return;
+      this.mirrored = !this.mirrored;
+      this.bursts.show(x, floor + 1.2, z, 1.2, this.mirrored);
+      this.debris.throw(12, x, 1.1, z, 0, 0, 0.9, floor, SHARDS);
+    });
+    events.on('hat', ({ x, y, z, what, who }) => {
+      if (what === 'shine') this.glints.sparkle(x, y + 0.3, z, 9);
+      else if (what === 'land') this.celebrate(who.x, who.y, who.z, who);
+      else if (what !== 'rise') this.glints.sparkle(who.x, surfaceHeight(who.x, who.z) + who.y + 2.5, who.z, what === 'swap' ? 9 : 5);
     });
     // On a roof all of this happens up there.
     events.on('slam', ({ x, y, z }) => {
@@ -122,6 +139,15 @@ export class FxSystem {
       this.fountains.push({ x, y, z, left: seconds, owed: 0 });
       this.drops.splash(24, x, y, z);
     });
+  }
+
+  /** The biggest thing that can happen. Confetti keeps shooting out of `who` for a while. */
+  private celebrate(x: number, y: number, z: number, who: Vec3Like): void {
+    const floor = surfaceHeight(x, z);
+    this.bursts.show(x, floor + y + 1.6, z, 2.3, false);
+    for (const [radius, time] of [[6.5, 0.7], [4.4, 0.55], [2.6, 0.4]] as const) this.rings.show(x, floor + 0.06, z, radius, time);
+    this.glints.sparkle(x, floor + y + 2.2, z, 16);
+    this.parties.push({ who, floor, age: 0, pops: 0 });
   }
 
   /** `dt` is real time. `moving` is false during hit stop. */

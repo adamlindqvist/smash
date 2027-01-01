@@ -37,6 +37,29 @@ test('leaves coins behind, which are his once he has run over them', async ({ pa
   expect(Number(await page.locator('.purse').textContent())).toBeGreaterThanOrEqual(all);
 });
 
+test('a full piggy bank comes down, gives a hat when it is smashed, and the hat is there the next time', async ({ page }) => {
+  const piggy = () => page.evaluate(() => window.__coop!().piggy), forward = (seconds: number) => page.evaluate((s) => window.__fastForward!(s), seconds);
+  await page.evaluate(() => localStorage.setItem('smash.savings', JSON.stringify({ coins: 26, hats: [], worn: null })));
+  await page.reload();
+  await ready(page);
+  await page.evaluate(() => { window.__paused = true; });
+  await expect(page.getByRole('img', { name: 'Spargris, 100 %' })).toBeVisible();
+  await forward(2);
+  const { state, x, z, hat } = await piggy();
+  const programs = () => page.evaluate(async () => { await new Promise(requestAnimationFrame); return window.__smash!.programs; }), before = await programs();
+  expect([state, hat]).toEqual(['waiting', false]);
+  await page.evaluate(([x, z]) => { window.__place!(x! - 1.6, z! - 0.6); window.__smash!.input!.smashHeld = true; }, [x, z]);
+  for (let i = 0; i < 60 && (await piggy()).state === 'waiting'; i++) await forward(0.1);
+  await page.evaluate(() => { window.__smash!.input!.smashHeld = false; });
+  for (let i = 0; i < 12; i++) { await forward(0.25); expect(await programs()).toBe(before); } // nothing to prepare when the hat comes out
+  expect((await piggy()).hat).toBe(true);
+  await expect(page.getByRole('img', { name: /^Spargris, \d %$/ })).toBeVisible();
+
+  await page.reload();
+  await ready(page);
+  expect((await piggy()).hat).toBe(true);
+});
+
 /**
  * Half an hour of play in a few seconds: long enough for every kind of thing to be smashed many times over.
  * Nothing may grow, break or get stuck.

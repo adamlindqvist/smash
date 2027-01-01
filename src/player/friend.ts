@@ -1,11 +1,18 @@
+import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import type * as THREE from 'three';
 import { Animator, type Motion } from '../character/animator';
 import { createBuster, type Buster } from '../character/busterModel';
+import { hatShapes } from '../character/hats';
+import { Headwear } from '../character/headwear';
 import { looks, type LookName } from '../character/looks';
 import { angleDelta, clamp } from '../core/math';
+import type { HatName } from '../config/savings';
 import { tuning } from '../config/tuning';
+import type { Emitter, Vec3Like } from '../core/events';
 import { DRAW_ORDER } from '../fx/drawOrder';
-import { ATTACKS, type Blow, type Body } from '../net/protocol';
+import { ATTACKS, type Blow, type Body, type PigState } from '../net/protocol';
+import type { Materials } from '../render/materials';
+import { PigFigure } from '../toys/pigFigure';
 import type { Attack } from './smash';
 
 /** Farther than this from the middle of the picture he cannot be seen, so there is no point in drawing him. */
@@ -25,6 +32,12 @@ export class Friend {
   carrying = false;
   riding = false;
 
+  readonly headwear: Headwear;
+  /** His big piggy bank. Everybody sees it, but only he can break it. */
+  readonly pig: PigFigure;
+  /** What he has on his head has been heard of. */
+  private known = false;
+
   private readonly buster: Buster;
   private readonly animator: Animator;
   private readonly motion: Motion = { velocity: this.velocity, heading: 0, grounded: true, landingSpeed: 0, attack: null };
@@ -34,14 +47,17 @@ export class Friend {
   private readonly seat = { x: 0, y: 0, z: 0, heading: 0 };
   private share = 0;
 
-  constructor(private readonly scene: THREE.Scene, material: THREE.Material) {
-    this.buster = createBuster(material, looks.green, true);
+  constructor(private readonly scene: THREE.Scene, world: RAPIER_NS.World, materials: Materials, events: Emitter) {
+    this.buster = createBuster(materials.plasticFigure, looks.green, true);
     this.buster.mesh.name = 'friend';
     this.buster.mesh.renderOrder = DRAW_ORDER.buster;
     this.buster.mesh.visible = false;
     this.animator = new Animator(this.buster.rig);
     this.animator.onStep = () => this.onStep?.();
     scene.add(this.buster.mesh);
+    this.headwear = new Headwear(scene, materials.plastic, this.buster.rig, hatShapes(true));
+    this.headwear.onShow = (what, { x, y, z }) => events.emit('hat', { x, y, z, what, who: this.position, remote: true });
+    this.pig = new PigFigure(scene, world, materials, events, true);
   }
 
   setLook(look: LookName): void { this.buster.setLook(looks[look]); }
@@ -51,7 +67,35 @@ export class Friend {
   /** Whoever carries him is shown at `at`. */
   sit({ x, y, z }: { x: number; y: number; z: number }, heading: number): void { Object.assign(this.seat, { x, y: y + tuning.lift.height, z, heading }); }
 
-  leave(): void { this.here = this.tucked = this.riding = this.carrying = false; this.share = 0; this.buster.mesh.visible = false; }
+  leave(): void {
+    this.here = this.tucked = this.riding = this.carrying = this.known = false;
+    this.share = 0;
+    this.buster.mesh.visible = false;
+    this.headwear.cancel();
+    this.headwear.wear(null);
+    this.pig.clear();
+  }
+
+  /** What he wears, and where his piggy bank stands. */
+  has(hat: HatName | null, pig: PigState | undefined): void {
+    if (!this.known) this.headwear.wear(hat);
+    else if (this.headwear.hat !== hat) this.headwear.change(hat);
+    this.known = true;
+    const { pig: figure, heading } = this;
+    if (!pig) { if (figure.state !== 'away') figure.hide(); return; }
+    const [x, z, hits] = pig;
+    if (figure.state === 'away' || figure.position.x !== x || figure.position.z !== z || figure.hits > hits) figure.drop(x, z, this.position, hits);
+    while (figure.hits < hits) figure.knock(Math.sin(heading), Math.cos(heading));
+  }
+
+  /** He smashed his piggy bank, and everybody gets to see what was in it. */
+  opened(hat: HatName | null, x: number, z: number): void {
+    this.pig.smash(x, z, hat === null);
+    if (hat) this.headwear.receive(hat, { x, y: 0.4, z });
+  }
+
+  /** One fixed step. `player` is the one on this iPad. */
+  step(player: Vec3Like): void { this.pig.step(player); }
 
   /** `k` of the way from one report to the next, and then `beyond` seconds further on. `apart` is the time between them in seconds. */
   show(a: { p: Body; a?: Blow }, b: { p: Body; a?: Blow }, k: number, apart: number, beyond: number): void {
@@ -77,7 +121,7 @@ export class Friend {
   land(speed: number): void { this.motion.landingSpeed = speed; }
 
   /** `ground` is how high it is at a place. */
-  render(dt: number, ground: (x: number, z: number) => number, focus: { x: number; z: number }): void {
+  render(dt: number, ground: (x: number, z: number) => number, focus: Vec3Like): void {
     const { mesh } = this.buster, { position: p, seat, motion } = this;
     this.share = clamp(this.share + (this.riding ? dt : -dt) / tuning.lift.rise, 0, 1);
     const k = this.share * this.share * (3 - 2 * this.share), x = p.x + (seat.x - p.x) * k, y = p.y + (seat.y - p.y) * k, z = p.z + (seat.z - p.z) * k;
@@ -87,8 +131,11 @@ export class Friend {
     mesh.rotation.y = motion.heading = this.heading + angleDelta(this.heading, seat.heading) * k;
     motion.carrying = this.carrying;
     motion.riding = this.riding;
+    motion.hatted = this.headwear.isWorn;
     this.animator.update(motion, dt);
     motion.landingSpeed = 0;
+    this.headwear.update(dt, motion.heading, this.carrying, Math.hypot(this.velocity.x, this.velocity.z));
+    this.pig.render(dt, mesh.position, focus);
   }
 
   /** Shows him for a frame behind the menu, so that nothing stutters when he comes. */

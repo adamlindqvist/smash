@@ -2,7 +2,7 @@ import type { AttackKind, HitSource } from '../core/events';
 import type { Placement, Toys } from '../world/town';
 
 /** Raise this when the messages below change. */
-const VERSION = 7;
+const VERSION = 8;
 
 export const ATTACKS = ['punch', 'overhead', 'slam'] as const satisfies readonly AttackKind[];
 export const SOURCES = ['fist', 'slam', 'run', 'ball', 'chain'] as const satisfies readonly HitSource[];
@@ -31,16 +31,21 @@ export type Happening =
   /** I saw somebody (his `since`) who was not hidden, and got hold of him. */
   | ['catch', whom: number]
   /** I hid, and was found. */
-  | ['found'];
+  | ['found']
+  /** I smashed my piggy bank here, and got this hat (its number counted from 1, or 0 for none). */
+  | ['gift', x: number, z: number, hat: number];
 
 /** Hide and seek as I know it: how many rounds there have been, how far this one has come, who seeks (his `since`), in which zone, which one it is of how many that follow on one another, and milliseconds left of the phase. */
 export type RoundState = [n: number, phase: number, seeker: number, zone: number, turn: number, turns: number, left: number];
 /** My part in it: the latest round I know of, whether I want to play another (1 or 0), my role, and which object I am in (-1 for none). */
 export type PartState = [n: number, eager: number, role: number, inside: number];
 
+/** Where my big piggy bank stands, and how many blows it has taken. */
+export type PigState = [x: number, z: number, hits: number];
+
 export type Message =
-  /** How things are with me, `c` milliseconds on my clock, how many coins I have if any, who carries me (his `since`) if anybody, and what has happened since last time. */
-  | { t: 's'; c: number; p: Body; n?: number; u?: number; a?: Blow; b?: BallState[]; e?: Happening[]; r?: RoundState; h?: PartState }
+  /** How things are with me, `c` milliseconds on my clock, how many coins I have if any, who carries me (his `since`) if anybody, which hat I wear (its number counted from 1), my piggy bank if it is out, and what has happened since last time. */
+  | { t: 's'; c: number; p: Body; n?: number; u?: number; w?: number; g?: PigState; a?: Blow; b?: BallState[]; e?: Happening[]; r?: RoundState; h?: PartState }
   /** The whole town, for the one who just came. The second time, a moment later, only what he has missed counts. */
   | { t: 'w'; to: string; again: number; o: ObjectState[]; b: BallState[] };
 
@@ -56,7 +61,7 @@ export function read(text: string): Message | null {
   try { m = JSON.parse(text); } catch { return null; }
   if (!m || typeof m !== 'object' || !Object.values(m).every(sound)) return null;
   if (m.t === 'w') return Array.isArray(m.o) && lists(m.o, 4) && Array.isArray(m.b) && lists(m.b, 9) ? m : null;
-  if (m.t !== 's' || typeof m.c !== 'number' || !lists([m.p], 8) || !['undefined', 'number'].includes(typeof m.n) || !['undefined', 'number'].includes(typeof m.u) || !lists(m.b, 9)) return null;
+  if (m.t !== 's' || typeof m.c !== 'number' || !lists([m.p], 8) || !['undefined', 'number'].includes(typeof m.n) || !['undefined', 'number'].includes(typeof m.u) || !['undefined', 'number'].includes(typeof m.w) || !lists(m.g && [m.g], 3) || !lists(m.b, 9)) return null;
   if (!lists(m.r && [m.r], 7) || !lists(m.h && [m.h], 4)) return null;
   return (m.a === undefined || m.a.length === 5) && (m.e === undefined || (Array.isArray(m.e) && m.e.every(Array.isArray))) ? m : null;
 }

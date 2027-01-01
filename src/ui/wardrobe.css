@@ -1,0 +1,79 @@
+/* Beside the piggy bank, where the hats come from. */
+.hat-button {
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 22%, #4cc6ff, #0ba6f5 45%, #0790e2 80%);
+  box-shadow: 0 4px 12px rgb(20 28 50 / 40%);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  scale: 1;
+  transition: scale 160ms cubic-bezier(0.34, 1.7, 0.6, 1);
+}
+.hat-button:active, .hat:active, .close:active { scale: 0.92; transition-duration: 40ms; }
+.hat-button:focus-visible, .hat:focus-visible, .close:focus-visible { outline: 5px solid #ffcf14; outline-offset: 4px; }
+.purse .hat-button svg { width: 100%; height: 100%; filter: none; pointer-events: none; }
+.hat-button .new { animation: new-hat 0.6s ease-in-out 2.6s 4; } /* when it has landed on his head */
+@keyframes new-hat { 30% { transform: translateY(-16%) scale(1.25) rotate(-10deg); } 65% { transform: translateY(-6%) scale(1.15) rotate(10deg); } }
+
+/* Nothing dims the picture: he stands there and shows the hat. */
+.wardrobe {
+  position: fixed;
+  inset: 0;
+  height: var(--screen-height);
+  z-index: 14;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + 18px) calc(env(safe-area-inset-left) + 12px);
+  touch-action: none;
+}
+.shelf {
+  position: relative;
+  display: flex;
+  gap: min(1.3vw, 14px);
+  padding: min(1.6vw, 18px);
+  border: 6px solid #fff;
+  border-radius: 34px;
+  background: linear-gradient(#38a5f5, #186ec4);
+  box-shadow: 0 10px 26px rgb(20 28 50 / 45%);
+  animation: shelf-in 220ms cubic-bezier(0.34, 1.4, 0.6, 1);
+}
+@keyframes shelf-in { from { transform: translateY(70%); opacity: 0; } }
+.hat {
+  width: min(11.6vw, 21vh, 140px);
+  aspect-ratio: 1;
+  padding: min(0.4vw, 4px);
+  border: 6px solid transparent;
+  border-radius: 24px;
+  background: #e9f6ff;
+  touch-action: none;
+  cursor: pointer;
+  scale: 1;
+  transition: scale 160ms cubic-bezier(0.34, 1.7, 0.6, 1);
+}
+.hat img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.hat[aria-current] { border-color: #ffcf14; background: #fff6cf; box-shadow: 0 0 0 5px #ffcf14; scale: 1.06; }
+.hat:disabled { background: rgb(12 52 102 / 45%); cursor: default; scale: 1; }
+/* Only its outline, to wonder about. */
+.hat:disabled img { filter: brightness(0) invert(0.62); opacity: 0.55; }
+.close {
+  position: absolute;
+  right: -20px;
+  top: -34px;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 5px solid #fff;
+  border-radius: 50%;
+  background: #ff4b3a;
+  box-shadow: 0 4px 12px rgb(20 28 50 / 40%);
+  touch-action: none;
+  cursor: pointer;
+  scale: 1;
+  transition: scale 160ms cubic-bezier(0.34, 1.7, 0.6, 1);
+}
+.close svg { display: block; width: 100%; height: 100%; pointer-events: none; }

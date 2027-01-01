@@ -15,7 +15,7 @@ const catalogue = {
   sand: { volume: 0.8, gap: 90 }, splash: { volume: 0.5, gap: 110 }, boing: { volume: 0.7, gap: 90 }, ball: { volume: 0.6, gap: 90 },
   clack: { volume: 0.28, gap: 60 }, rebuild: { volume: 0.4, gap: 300 },
   coin: { volume: 0.42, gap: 70 },
-  giggle: { volume: 0.6, gap: 250 },
+  giggle: { volume: 0.6, gap: 250 }, oink: { volume: 0.5, gap: 200 }, fanfare: { volume: 0.6, gap: 500 },
   voiceHa: { volume: 0.5, gap: 900 }, voiceHuh: { volume: 0.5, gap: 900 }, voiceWoo: { volume: 0.5, gap: 1500 },
 } as const;
 type SoundName = keyof typeof catalogue;
@@ -74,6 +74,20 @@ export function attachAudio(events: Emitter, listener: Vec3Like): () => void {
     if (leaves) play('leaves', loud);
   });
   events.on('coin', (at) => play('coin', own(at)));
+  events.on('pig', ({ what, ...at }) => {
+    if (what === 'hop') { play('oink', near(at) * 0.6); return; }
+    const loud = own(at);
+    play(what === 'land' ? 'land' : 'hit', loud, what === 'open' ? 0.88 : 1.1);
+    if (what !== 'open') { play('oink', loud, what === 'hit' ? 1.25 : 1); return; }
+    play('crash', loud * 0.9, 1.25);
+  });
+  events.on('hat', ({ what, ...at }) => {
+    const loud = own(at);
+    if (what === 'rise') play('fanfare', loud);
+    else if (what === 'land') { play('boing', loud * 0.8, 1.2); speak(1, loud, 'voiceWoo'); }
+    else if (what === 'swap') play('boing', loud * 0.5, 1.4);
+    else if (what === 'off') play('jump', loud, 0.8);
+  });
   // The giggle is how he is found, so it carries farther than anything else he does.
   events.on('rustle', ({ giggle, ...at }) => { const loud = at.remote ? near(at) : 1; if (giggle) play('giggle', loud); play('leaves', loud * (giggle ? 0.5 : 0.8), 1.2); });
   events.on('found', (at) => { const loud = at.remote ? Math.max(0.5, near(at)) : 1; play('boing', loud * 0.8, 1.25); play('giggle', loud, 1.1); });

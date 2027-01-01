@@ -77,12 +77,29 @@
   left: calc(env(safe-area-inset-left) + 16px);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 18px;
   height: 68px;
   pointer-events: none;
 }
-.purse svg { width: 62px; height: 62px; filter: drop-shadow(0 3px 5px rgb(20 28 50 / 40%)); }
+.coins { display: flex; align-items: center; gap: 10px; }
+.purse svg { display: block; width: 62px; height: 62px; filter: drop-shadow(0 3px 5px rgb(20 28 50 / 40%)); }
 .purse .count { font-size: 52px; -webkit-text-stroke-width: 10px; }
 /* Hops every time it grows. */
-.purse.earned > * { animation: earned 260ms ease-out; }
+.coins.earned > * { animation: earned 260ms ease-out; }
 @keyframes earned { 35% { transform: translateY(-9px) scale(1.18); } }
+.purse .piggy { width: 76px; height: 73px; transform-origin: 50% 85%; }
+.gold { transition: transform 260ms ease-out; }
+.piggy.quarter { animation: quarter 700ms ease-out; }
+@keyframes quarter {
+  0%, 100% { transform: none; filter: drop-shadow(0 3px 5px rgb(20 28 50 / 40%)); }
+  20% { transform: scale(1.45) rotate(-9deg); filter: brightness(1.25) drop-shadow(0 0 14px #ffe766); }
+  45% { transform: scale(1.3) rotate(8deg); filter: brightness(1.15) drop-shadow(0 0 14px #ffe766); }
+  70% { transform: scale(1.12) rotate(-4deg); }
+}
+.piggy.full { animation: full 620ms ease-in-out infinite; }
+@keyframes full {
+  0%, 100% { transform: translateY(0) scale(1.06, 0.94); }
+  25% { transform: translateY(-9px) rotate(-7deg); }
+  50% { transform: translateY(0) scale(1.06, 0.94); }
+  75% { transform: translateY(-9px) rotate(7deg); }
+}
