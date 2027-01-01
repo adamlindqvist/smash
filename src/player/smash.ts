@@ -1,11 +1,11 @@
-import { angleDelta, clamp } from '../core/math';
+import { clamp } from '../core/math';
 import type { AttackKind, Emitter } from '../core/events';
 import { tuning } from '../config/tuning';
 import type { InputState } from '../input/inputState';
 import type { Drive } from './controller';
 import { chooseTarget, type Aim, type Target } from './targeting';
 
-const s = tuning.smash, { box } = tuning, STEP = tuning.physics.step;
+const s = tuning.smash, STEP = tuning.physics.step;
 
 export interface Attack {
   kind: AttackKind;
@@ -18,17 +18,27 @@ export interface Attack {
   hitAt: number | null;
 }
 
+/** What else the button is for: lifting a friend, and putting him down again. */
+export interface Hands {
+  /** He carries somebody or is carried himself, and cannot smash anything. */
+  readonly full: boolean;
+  readonly carries: boolean;
+  /** Returns true if that was what the button was for. */
+  press(): boolean;
+}
+
 interface Player { position: { x: number; y: number; z: number }; heading: number; grounded: boolean }
 
 /**
  * Buster's attacks. One button does it all: tap for a punch, keep going and every third blow is a
- * two-handed smash, press in the air for a ground slam.
+ * two-handed smash, press in the air for a ground slam. Nobody can be hit: right in front of a friend it lifts him up.
  */
 export class Smash {
   attack: Attack | null = null;
   /** What the attack asks of the legs. */
   readonly drive: Drive = { heading: null, velocity: null, speedScale: 1, fall: null };
 
+  hands: Hands | null = null;
   /** Hide and seek: a ground slam only reaches the one thing nearest to him, or it would find everybody at once. */
   onlyNearest = false;
 
@@ -37,19 +47,32 @@ export class Smash {
   private combo = 0;
   private sinceAttack = Infinity;
   private queued = false;
+  /** The button has lifted somebody and does nothing more until it is let go. */
+  private spent = false;
   private aim: Aim | null = null;
   private readonly glide = { x: 0, z: 0 };
 
-  /** `friends` can come and go. One right in front of him goes before anything else. */
-  constructor(private readonly targets: readonly Target[], private readonly events: Emitter, private readonly friends: () => readonly Target[] = () => []) {}
+  constructor(private readonly targets: readonly Target[], private readonly events: Emitter) {}
 
   /** One fixed step, before the player moves. */
   step(input: InputState, player: Player): void {
+    const { hands } = this;
+    if (!input.smashHeld) this.spent = false;
     if (input.smashPressed) {
       input.smashPressed = false;
-      this.queued = true;
+      // Whoever is busy smashing goes on with that.
+      if (hands && (hands.full || this.isIdle) && hands.press()) this.spent = true;
+      else this.queued = true;
     }
-    const wanted = this.queued || input.smashHeld, { attack } = this;
+    if (hands?.full) {
+      this.spent = input.smashHeld;
+      if (this.attack) this.cancel();
+      this.queued = false;
+      this.sinceAttack = Infinity;
+      this.drive.speedScale = hands.carries ? tuning.lift.speedScale : 1;
+      return;
+    }
+    const wanted = this.queued || (input.smashHeld && !this.spent), { attack } = this;
     this.sinceAttack = attack ? 0 : this.sinceAttack + STEP;
     if (!attack) {
       if (wanted) this.start(player);
@@ -63,6 +86,9 @@ export class Smash {
     }
     this.updateDrive();
   }
+
+  /** Neither smashing nor about to go on with it. */
+  get isIdle(): boolean { return !this.attack && this.sinceAttack >= s.comboWindow; }
 
   cancel(): void {
     this.attack = null;
@@ -84,7 +110,7 @@ export class Smash {
     if (kind === 'slam') return;
 
     const timing = s[kind];
-    this.aim = this.choose(x, z, player.heading);
+    this.aim = chooseTarget(this.targets, x, z, player.heading);
     if (this.aim && this.aim.distance < 0.01) {
       // He stands on top of it: straight ahead and down, without gliding anywhere.
       this.aim.angle = player.heading;
@@ -96,20 +122,12 @@ export class Smash {
     }
   }
 
-  private choose(x: number, z: number, heading: number): Aim | null {
-    const thing = chooseTarget(this.targets, x, z, heading), friend = chooseTarget(this.friends(), x, z, heading, box.facing);
-    if (!friend || !thing) return friend ?? thing;
-    const between = !thing.target.isFragile && thing.distance < friend.distance && Math.abs(angleDelta(thing.angle, friend.angle)) < box.between;
-    return between ? thing : friend;
-  }
-
   private land(attack: Attack, player: Player, damage: number): void {
     attack.hitAt = attack.time;
     const { aim } = this;
     this.aim = null;
     if (!aim?.target.canBeHit) return;
     const p = aim.target.nearestPoint(player.position.x, player.position.z);
-    if (aim.target.isFriend && p.distance > box.escape) return;
     aim.target.hit({ x: p.x, z: p.z, dirX: Math.sin(aim.angle), dirZ: Math.cos(aim.angle), power: damage, source: 'fist', y: player.position.y });
   }
 
@@ -126,8 +144,7 @@ export class Smash {
     this.combo = 0;
     const { x, y, z } = player.position;
     this.events.emit('slam', { x, y: Math.max(0, y), z });
-    let within = [...this.targets, ...this.friends()].filter((target) => target.canBeHit).map((target) => ({ target, p: target.nearestPoint(x, z) }))
-      .filter(({ target, p }) => p.distance <= (target.isFriend ? box.slamRadius : s.slam.radius));
+    let within = this.targets.filter((target) => target.canBeHit).map((target) => ({ target, p: target.nearestPoint(x, z) })).filter(({ p }) => p.distance <= s.slam.radius);
     if (this.onlyNearest) {
       // Small stuff that nobody could be in breaks as well, but does not count.
       const nearest = within.filter(({ target }) => !target.isFragile).sort((a, b) => a.p.distance - b.p.distance)[0];

@@ -9,7 +9,7 @@ const t = tuning.player, STEP = tuning.physics.step;
 const FEET = t.halfHeight + t.radius, SKIN = 0.02;
 /** How high he is carried when he is helped out of somewhere. */
 const HOP_OVER = 0.8;
-const { box } = tuning, JUMP_SPEED = Math.sqrt(2 * t.riseGravity * t.jumpHeight), HOP_SPEED = Math.sqrt(2 * t.riseGravity * box.hopHeight);
+const { lift } = tuning, JUMP_SPEED = Math.sqrt(2 * t.riseGravity * t.jumpHeight);
 
 // "Up" on the stick is always up the screen.
 const { yaw } = tuning.camera;
@@ -24,7 +24,7 @@ export interface PlayerView { x: number; y: number; z: number; heading: number }
 
 /**
  * Runs, jumps and slides along obstacles. Buster is moved by code and only asks the physics engine
- * what is in the way, so nothing can knock him over. A friend who boxes him only makes him hop.
+ * what is in the way, so nothing can knock him over. A friend can carry him for a while.
  */
 export class PlayerController {
   /** Feet position. */
@@ -36,6 +36,8 @@ export class PlayerController {
   landingSpeed = 0;
   onJump: (() => void) | null = null;
   onLand: ((speed: number) => void) | null = null;
+  /** He presses jump while somebody carries him. */
+  onHopOff: (() => void) | null = null;
 
   /** Hide and seek: he cannot get out of here. */
   fence: { minX: number; maxX: number; minZ: number; maxZ: number } | null = null;
@@ -47,7 +49,9 @@ export class PlayerController {
   private sinceGrounded = 0;
   private sinceJumpPressed = Infinity;
   private heldFor = 0;
-  /** Seconds left of hopping away from somebody's fist. */
+  /** Where he is while somebody carries him. */
+  private seat: PlayerView | null = null;
+  /** Seconds left of hopping down from there. */
   private hopping = 0;
   /** Sits inside something, and does not move at all. */
   private tucked = false;
@@ -72,6 +76,7 @@ export class PlayerController {
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
     this.heading = 0.4;
     this.heldFor = this.hopping = 0;
+    this.seat = null;
     this.rescue = null;
     this.fence = this.twirling = null;
     this.tucked = false;
@@ -104,9 +109,8 @@ export class PlayerController {
     this.tucked = this.grounded = true;
   }
 
-  /** Lets him leap out again, to where he came from if there is room. */
+  /** Lets him leap, out of what he sits in if he does, and to that place if there is room. */
   leapOut(to: { x: number; z: number }, height = HOP_OVER, time: number = t.rescueTime): void {
-    if (!this.tucked) return;
     this.tucked = false;
     this.startRescue(0, to);
     Object.assign(this.rescue!, { height, duration: time });
@@ -124,14 +128,28 @@ export class PlayerController {
     this.sinceGrounded = this.sinceJumpPressed = Infinity;
   }
 
-  /** Somebody boxed him: a little hop the way the fist went. */
-  hop(dirX: number, dirZ: number): void {
-    this.launch(Math.max(this.velocity.y, HOP_SPEED));
-    this.velocity.x = dirX * box.hopSpeed;
-    this.velocity.z = dirZ * box.hopSpeed;
-    this.hopping = box.hopTime;
+  /** Somebody carries him, and holds him there. */
+  carry(seat: PlayerView, { x, z }: { x: number; z: number }): void {
+    this.seat = seat;
+    this.velocity.x = x; this.velocity.y = 0; this.velocity.z = z;
+    this.grounded = false;
   }
 
+  /** Nobody carries him any longer: he hops down that way. */
+  setDown(dirX: number, dirZ: number): void {
+    this.seat = null;
+    this.syncBody(true);
+    this.remember();
+    const { x, y, z } = this.position;
+    // Up in a tree or under a roof there is no room for him.
+    if (this.isBlocked(x, y + SKIN, z)) return this.startRescue(0);
+    this.launch(lift.hopUp);
+    this.velocity.x = dirX * lift.hopAhead;
+    this.velocity.z = dirZ * lift.hopAhead;
+    this.hopping = lift.hopTime;
+  }
+
+  get isCarried(): boolean { return this.seat !== null; }
   get speed(): number { return Math.hypot(this.velocity.x, this.velocity.z); }
   get isTucked(): boolean { return this.tucked; }
   get isRescued(): boolean { return this.rescue !== null; }
@@ -139,6 +157,7 @@ export class PlayerController {
   /** Advances one fixed step. */
   step(input: InputState, drive: Drive = FREE): void {
     this.remember();
+    if (this.seat) return this.stepCarried(input, this.seat);
     if (this.tucked) { input.jumpPressed = false; return; }
     if (this.rescue) { this.stepRescue(input); this.spin(); return; }
 
@@ -274,7 +293,12 @@ export class PlayerController {
   private isFree(x: number, z: number): boolean {
     const { fence } = this;
     if (fence && (x < fence.minX || x > fence.maxX || z < fence.minZ || z > fence.maxZ)) return false;
-    return !this.world.intersectionWithShape({ x, y: FEET + 0.3, z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(t.halfHeight, t.radius), undefined, collision.player, this.collider);
+    return !this.isBlocked(x, 0.3, z);
+  }
+
+  /** Is anything solid where he would stand with his feet there? */
+  private isBlocked(x: number, y: number, z: number): boolean {
+    return this.world.intersectionWithShape({ x, y: y + FEET, z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(t.halfHeight, t.radius), undefined, collision.player, this.collider) !== null;
   }
 
   /** Carries him over in a short hop rather than teleporting. */
@@ -297,6 +321,15 @@ export class PlayerController {
     const k = Math.min(1, w.time / w.seconds);
     this.heading = angleDelta(0, w.from + w.by * k * k * (3 - 2 * k));
     if (k === 1) this.twirling = null;
+  }
+
+  private stepCarried(input: InputState, { x, y, z, heading }: PlayerView): void {
+    this.position.x = x; this.position.y = y; this.position.z = z;
+    this.heading = heading;
+    this.syncBody(true);
+    const off = input.jumpPressed;
+    input.jumpPressed = false;
+    if (off) this.onHopOff?.();
   }
 
   private remember(): void {

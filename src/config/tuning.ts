@@ -51,33 +51,28 @@ export const tuning = {
     hitStop: 0.05,
     bigHitStop: 0.075,
   },
-  /**
-   * Friends can box each other. It is only for fun: he sways, and when he has had enough he hops, and drops a coin or
-   * a few that anybody may pick up.
-   */
-  box: {
-    /** How far to either side of straight ahead a friend may be. Whoever smashes a house side by side should not box each other by accident. */
-    facing: 50 * deg,
-    /** Something nearer than him and no farther than this to either side of him is in the way, and is hit instead. */
-    between: 30 * deg,
-    /** This much is enough for the hop. A punch counts as one and a blow with both fists as two: four single ones, or three in a row. */
-    enough: 4,
-    /** Seconds without being boxed until it starts from the beginning. */
-    forget: 4,
-    /** He may run away before the fist lands, but not farther than this. */
-    escape: 3.6,
-    /** A ground slam only reaches those who stand really close. */
-    slamRadius: 1.5,
-    /** Higher up than this he is out of reach. */
-    height: 1.5,
-    coins: 1,
-    strongCoins: 3,
-    /** Seconds that nobody can box him again. */
-    shield: 3,
-    /** He hops this high and flies away this fast, and cannot steer for this long at most. */
-    hopHeight: 0.7,
-    hopSpeed: 4.5,
-    hopTime: 0.5,
+  /** Friends can lift each other up and carry each other around for a little while. */
+  lift: {
+    /** How near a friend has to be, from middle to middle, and how far to either side of straight ahead. */
+    reach: 2,
+    facing: 60 * deg,
+    /** One of them may have run a little farther before the other iPad hears of it. */
+    leeway: 2,
+    /** Greatest difference in height between the two. */
+    step: 0.6,
+    /** Seconds on the way up, and until he is put down by himself. */
+    rise: 0.28,
+    seconds: 4,
+    /** Seconds that nobody can lift him again. */
+    rest: 3,
+    /** How high above the other one's feet he has his own. */
+    height: 2.25,
+    /** Running speed with somebody over his head. */
+    speedScale: 0.85,
+    /** He hops off this fast, upwards and ahead, and cannot steer for this long at most. */
+    hopUp: 4,
+    hopAhead: 3.6,
+    hopTime: 0.6,
   },
   /** Hide and seek. All times in seconds. */
   seek: {
@@ -90,6 +85,8 @@ export const tuning = {
     cheerTime: 4.5,
     /** How far away, from his middle to the surface, something can be for him to creep into it. */
     reach: 2.2,
+    /** How near, from middle to middle, somebody who is not hidden has to be for the button to find him. */
+    catchReach: 3,
     /** Between two giggles from the same player. */
     giggleGap: 0.8,
     /** Whoever is found flies this high out of his hiding place, for this long, and turns around this many times on the way. */

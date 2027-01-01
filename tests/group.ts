@@ -77,17 +77,17 @@ export class Group {
     const context: DestructionContext = { scene, world, fragments, events, materials, bricks: new LooseBricks(scene, materials, fragments, plan.objects.flatMap((o) => [...o.def.bits])) };
     const objects = plan.objects.map(({ def, spots }) => new Destructible(context, def, spots)), chain = new ChainReactions(objects, fragments);
     const balls = plan.toys.balls.map((b) => new Ball(scene, world, materials, events, b, b.colors)), trampolines = new Trampolines(scene, world, materials, events, plan.toys.trampolines);
-    const player = new PlayerController(world), smash = new Smash([...objects, ...balls], events, () => coop.friends), input = createInputState();
+    const player = new PlayerController(world), smash = new Smash([...objects, ...balls], events), input = createInputState();
     const clock = () => pair.now + ahead;
     const purse = { mine: 0, theirs: {} as Record<string, number> };
     events.on('coin', ({ remote }) => { if (!remote) purse.mine++; });
     const coins = new LooseCoins(scene, materials, events, objects, plan.toys.trampolines);
     context.onSmashed = (object, hit) => coins.drop(object, hit);
-    const coop = new Coop(wire, 'same', { context, objects, balls, trampolines, player, smash, events, spare: [], newFriend: () => new Friend(scene, materials.plastic), footfall() {}, onJoined() {}, onMoved() {}, onSeek: (view) => { town.view = view; }, coins: () => purse.mine, onCoins: (from, n) => { purse.theirs[from] = n; }, takeCoin: (...coin) => coins.take(...coin), dropCoins(owner, drop, most) { const places = coins.spill(owner, drop, player.position, Math.min(most, purse.mine)); purse.mine -= places.length; return places; }, coinsDropped: (...drop) => coins.spilled(...drop) }, clock);
+    const coop = new Coop(wire, 'same', { context, objects, balls, trampolines, player, smash, events, spare: [], newFriend: () => new Friend(scene, materials.plastic), footfall() {}, onJoined() {}, onMoved() {}, onSeek: (view) => { town.view = view; }, coins: () => purse.mine, onCoins: (from, n) => { purse.theirs[from] = n; }, takeCoin: (...coin) => coins.take(...coin) }, clock);
     coins.onTaken = (...coin) => coop.tookCoin(...coin);
     world.step();
     const town = {
-      id, wire, scene, view: NO_SEEK, members: [] as Member[], objects, balls, player, input, coop, events, purse, coins,
+      id, wire, view: NO_SEEK, members: [] as Member[], objects, balls, player, input, coop, events, purse, coins,
       condition: () => objects.map((o) => `${o.round}.${o.state === 'rebuilding' ? 0 : o.stage}.${o.spotIndex}`).join(' '),
       step() {
         coop.update(clock());

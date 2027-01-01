@@ -40,6 +40,8 @@
   background: radial-gradient(ellipse 34% 15% at 30% 14%, rgb(255 255 255 / 55%), transparent);
 }
 .smash { background: radial-gradient(circle at 42% 22%, #a4e02c, #7cc80f 45%, #5fae08 80%, #56a106); }
+/* Another colour as well, since the youngest look at that first. */
+.smash:has(.lift) { background: radial-gradient(circle at 42% 22%, #ffc94d, #ff9f1a 45%, #f58300 80%); }
 .jump { background: radial-gradient(circle at 42% 22%, #4cc6ff, #0ba6f5 45%, #0790e2 80%); }
 
 /* `scale` is separate from the transform that positions the button. Down is instant, up springs back. */
@@ -83,7 +85,4 @@
 .purse .count { font-size: 52px; -webkit-text-stroke-width: 10px; }
 /* Hops every time it grows. */
 .purse.earned > * { animation: earned 260ms ease-out; }
-/* Shakes its head when some were dropped. */
-.purse.dropped > * { animation: dropped 320ms ease-out; }
-@keyframes dropped { 20% { transform: translateX(-7px) rotate(-7deg); } 50% { transform: translateX(6px) rotate(6deg); } 78% { transform: translateX(-3px) rotate(-3deg); } }
 @keyframes earned { 35% { transform: translateY(-9px) scale(1.18); } }

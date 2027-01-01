@@ -21,6 +21,8 @@ export interface SeekParts {
   smash: Smash;
   events: Emitter;
   tell(h: Happening): void;
+  /** Lets go of whoever this player carries, or hops off from whoever carries him. */
+  letGo(): void;
   /** This player was put somewhere else. */
   onMoved(): void;
   onChange(view: SeekView): void;
@@ -63,8 +65,8 @@ export class HideAndSeek {
   get isTucked(): boolean { return this.hideout !== null; }
   /** He keeps his eyes shut, and should not hear where they go either. */
   get isBlind(): boolean { return this.round.phase === PHASE.hide && this.role === ROLE.seeking; }
-  /** Can this player be found by a fist? */
-  get isWanted(): boolean { return this.round.phase === PHASE.seek && this.role === ROLE.hiding; }
+  /** Is this player still to be found? */
+  private get isWanted(): boolean { return this.round.phase === PHASE.seek && this.role === ROLE.hiding; }
   /** The same for somebody else. */
   wants(since: number): boolean { return this.round.phase === PHASE.seek && this.roleOf(this.mates.find((m) => m.since === since)) === ROLE.hiding; }
 
@@ -134,13 +136,17 @@ export class HideAndSeek {
     if (smashPressed && near) this.creepIn(near);
   }
 
+  /** Somebody got hold of him while he was not hidden. */
+  caught(): void { if (this.isWanted && !this.hideout) this.found(); }
+
   /** Somebody's fist, or what flew into his hiding place, has found him. */
-  found(): void {
-    const { player, events, tell } = this.parts, { height, time, turns } = t.leap, { hideout } = this;
+  private found(): void {
+    const { player, smash, events, tell } = this.parts, { height, time, turns } = t.leap, to = this.hideout ? this.outside : player.position;
     this.role = ROLE.found;
     this.near = this.hideout = null;
-    if (hideout) player.leapOut(this.outside, height, time);
-    player.twirl(hideout ? turns : 1, hideout ? time : tuning.box.hopTime);
+    smash.cancel();
+    player.leapOut(to, height, time);
+    player.twirl(turns, time);
     tell(['found']);
     events.emit('found', { ...player.position, who: player.position });
   }
@@ -228,9 +234,10 @@ export class HideAndSeek {
 
   /** Everybody to the place where it begins. */
   private gather(): void {
-    const { player, smash, onMoved } = this.parts, { seeker, phase } = this.round, zone = this.zone!;
+    const { player, smash, letGo, onMoved } = this.parts, { seeker, phase } = this.round, zone = this.zone!;
     this.role = seeker === this.me ? ROLE.seeking : phase <= PHASE.hide ? ROLE.hiding : ROLE.helping;
     this.hideout = this.near = null;
+    letGo();
     smash.cancel();
     const { x, z } = this.place([...this.mates.map((m) => m.since)].filter((since) => since < this.me).length);
     player.fence = zone.area;

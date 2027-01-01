@@ -21,8 +21,6 @@ export interface GameEvents {
   };
   /** Somebody picked up a coin. */
   coin: Whose & Vec3Like;
-  /** Somebody boxed somebody, who is here. `strong` for more than an ordinary punch, `final` when he has had enough and hops, `me` when it was this player who got it. */
-  box: Whose & Vec3Like & { dirX: number; dirZ: number; strong: boolean; final: boolean; me?: boolean };
   /** Hide and seek: somebody crept into something or out of it, or giggles in there. */
   rustle: Whose & Vec3Like & { giggle: boolean };
   /** Hide and seek: somebody was found, who was here. `who` follows him as he flies. */
@@ -38,6 +36,10 @@ export interface GameEvents {
   jump: Whose & Vec3Like;
   land: Whose & Vec3Like & { speed: number };
   step: Whose & Vec3Like;
+  /** Somebody who stood here is lifted up by a friend. `remote` unless this player is one of the two. */
+  lift: Whose & Vec3Like;
+  /** This player hops down from the friend who carried him. */
+  hopOff: Vec3Like;
   /** A loose piece knocked against something. */
   clack: { speed: number };
   rebuild: Vec3Like & { size: number };

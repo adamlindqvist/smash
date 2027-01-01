@@ -14,7 +14,7 @@ import { Trails } from './trails';
 /** What sheds leaves, and what is tall enough for a big effect although it stands on a small foot. */
 const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush', 'palm']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp', 'palm', 'parasol', 'signal']), BUILDINGS: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['house', 'tower', 'shop', 'frame']);
 
-/** What flies off a boxed Buster. Not his own colours: nothing of him breaks. */
+/** What flies off somebody who was found. Not his own colours: nothing of him breaks. */
 const CONFETTI = [c.coin, c.white, c.coinLight, c.blue, c.carRed];
 const TAU = Math.PI * 2, TRAIL_TIME = 0.42, DROPS_PER_SECOND = 75;
 /** How many handfuls of confetti for somebody who is found, and seconds between them. */
@@ -72,15 +72,7 @@ export class FxSystem {
       }
     });
     events.on('glitter', ({ x, y, z }) => this.glints.sparkle(x, y, z));
-    events.on('box', ({ x, y, z, dirX, dirZ, strong, final }) => {
-      const floor = surfaceHeight(x, z), size = (final ? 1 : 0.7) * (strong ? 1.25 : 1), puffs = final ? 6 : 3;
-      this.mirrored = !this.mirrored;
-      this.bursts.show(x - dirX * 0.5, floor + y + 1.45, z - dirZ * 0.5, Math.min(1.2, 1.15 * size), this.mirrored);
-      this.rings.show(x, floor + 0.05, z, 3.2 * size, final ? 0.5 : 0.35);
-      this.debris.throw(final ? (strong ? 18 : 11) : 4, x, floor + y + 1.3, z, dirX, dirZ, final ? 0.9 : 0.7, floor, CONFETTI);
-      if (final) this.glints.sparkle(x, floor + y + 2.6, z, strong ? 14 : 9);
-      for (let i = 0; i < puffs; i++) { const a = (i / puffs) * TAU; this.dust.puff(x + Math.cos(a) * 0.6, floor, z + Math.sin(a) * 0.6, 0.2 * size, Math.cos(a) * 5, Math.sin(a) * 5); }
-    });
+    events.on('lift', ({ x, y, z }) => this.glints.sparkle(x, surfaceHeight(x, z) + y + 2.6, z));
     // Dust from under it, as when anything else is bumped into.
     events.on('rustle', ({ x, z, giggle }) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; this.dust.puff(x + Math.cos(a), surfaceHeight(x, z), z + Math.sin(a), giggle ? 0.13 : 0.2, Math.cos(a) * 3, Math.sin(a) * 3, 3); } });
     events.on('found', ({ x, y, z, who }) => {

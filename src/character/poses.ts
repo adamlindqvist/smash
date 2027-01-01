@@ -121,14 +121,23 @@ export const slamLand: Pose = {
   footR: { at: [-0.68, 0, -0.08], yaw: -0.55 },
 };
 
-/** Somebody boxed him: bent around the blow, arms and feet left behind. */
-export const struck: Pose = {
-  hips: { at: [0, 0.9, -0.12], rotate: [-0.22, 0, 0] },
-  chest: { at: [0, 1.06, -0.2], rotate: [0.3, 0, 0] },
-  head: [-0.34, 0, 0],
-  ...bothArms({ upper: [0.82, 0.12, 0.62], fore: [0.5, 0.42, 0.8], upperFront: [0, 1, 0.2], foreFront: [0.2, 1, -0.2] }),
-  footL: { at: [0.56, 0.16, 0.42], yaw: 0.5 },
-  footR: { at: [-0.56, 0.06, 0.3], yaw: -0.5 },
+/** Arms straight up with the palms under a friend. Only the upper body counts. */
+export const holdUp: Pose = {
+  hips: { at: [0, 0.9, 0], rotate: [0, 0, 0] },
+  chest: { at: [0, 1.08, 0], rotate: [-0.06, 0, 0] },
+  head: [-0.16, 0, 0],
+  ...bothArms({ upper: [0.42, 0.9, 0.04], fore: [-0.12, 1, 0.02], upperFront: [0, 0.1, 1], foreFront: [0, 0, 1] }),
+  footL: { at: [0.5, 0, 0.06], yaw: 0.3 },
+  footR: { at: [-0.5, 0, 0.06], yaw: -0.3 },
+};
+/** Sitting on somebody's hands with his legs out in front and his fists in the air. */
+export const riding: Pose = {
+  hips: { at: [0, 0.9, 0], rotate: [-0.2, 0, 0] },
+  chest: { at: [0, 1.08, -0.04], rotate: [-0.08, 0, 0] },
+  head: [0.02, 0, 0],
+  ...bothArms({ upper: [0.8, 0.5, 0.05], fore: [0.28, 0.95, 0.1], upperFront: [0, 0.1, 1], foreFront: [0, 0, 1] }),
+  footL: { at: [0.4, 0.5, 0.72], yaw: 0.15 },
+  footR: { at: [-0.4, 0.5, 0.72], yaw: -0.15 },
 };
 
 /** Knees bent and arms out: soaks up a heavy landing. */
@@ -205,6 +214,14 @@ export function mixPose(out: Pose, from: Pose, to: Pose, t: number): Pose {
   mixFoot(out.footL, from.footL, to.footL, t);
   mixFoot(out.footR, from.footR, to.footR, t);
   return out;
+}
+
+/** Blends arms, chest and head of `to` into `pose`; the legs go on as before. */
+export function mixUpperBody(pose: Pose, to: Pose, t: number): void {
+  mixInto(pose.chest.rotate, pose.chest.rotate, to.chest.rotate, t);
+  mixInto(pose.head, pose.head, to.head, t);
+  mixArm(pose.armL, pose.armL, to.armL, t);
+  mixArm(pose.armR, pose.armR, to.armR, t);
 }
 
 export const clonePose = (pose: Pose): Pose => structuredClone(pose);

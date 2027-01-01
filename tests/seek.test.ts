@@ -160,7 +160,7 @@ describe('hide and seek', () => {
     for (const town of towns) expect(town.player.fence).toBeNull();
   });
 
-  it('lets one leap out and hide somewhere else, and whoever runs about is found by one blow', () => {
+  it('lets one leap out and hide somewhere else, and whoever runs about is found by somebody who gets hold of him', () => {
     const { group, a, b, c, tree, car } = begin();
     hide(group, b, b.objects[tree]!);
     hide(group, c, c.objects[car]!);
@@ -179,8 +179,13 @@ describe('hide and seek', () => {
     a.player.heading = Math.PI / 2;
     b.purse.mine = 4;
     group.run(0.5);
+    b.input.jumpPressed = true; // no use
+    group.run(0.25);
+    let swings = 0;
+    a.events.on('swing', () => { swings++; });
     a.input.smashPressed = true;
     group.run(1);
+    expect(swings).toBe(0); // nobody is hit
     expect(b.view.role).toBe(ROLE.found);
     expect(b.purse.mine).toBe(4); // nothing dropped
     expect(a.purse.mine).toBe(t.foundCoins);
@@ -204,6 +209,23 @@ describe('hide and seek', () => {
     c.input.smashHeld = false;
     expect(a.objects.every((o) => o.isWhole)).toBe(true);
     expect(b.view.tucked).toBe(true);
+  });
+
+  it('lets go of whoever is carried when it begins, and nobody can be lifted until it is over', () => {
+    const { group, towns } = meet(['a', 'b', 'c']), [a, b, c] = towns as [Town, Town, Town];
+    const face = () => { a.player.place(-13.3, -7); a.player.heading = Math.PI / 2; b.player.place(-11.8, -7); group.run(0.5); a.input.smashPressed = true; group.run(0.6); };
+    face();
+    expect(b.player.isCarried).toBe(true);
+    press(...towns);
+    group.run(1);
+    expect(a.view.phase).toBe(PHASE.draw);
+    for (const town of towns) { expect(town.coop.lifting.full).toBe(false); expect(town.player.isCarried).toBe(false); expect(town.player.position.y).toBeLessThan(0.1); }
+    group.run(t.drawTime + t.hideTime);
+    face();
+    expect([a.view.phase, b.view.role]).toEqual([PHASE.seek, ROLE.found]);
+    face(); // he has been found already
+    expect([a.coop.lifting.full, b.player.isCarried]).toEqual([false, false]);
+    expect(c.view.role).toBe(ROLE.hiding);
   });
 
   it('keeps everybody in the zone until it is over', () => {

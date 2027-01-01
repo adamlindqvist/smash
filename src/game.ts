@@ -7,6 +7,7 @@ import { createBuster } from './character/busterModel';
 import type { Look } from './character/looks';
 import { Coop, type Wire } from './net/coop';
 import { describeWorld } from './net/protocol';
+import { useHint } from './config/hint';
 import { useScore } from './config/score';
 import { useSeek, type SeekView } from './config/seek';
 import { tuning } from './config/tuning';
@@ -25,7 +26,7 @@ import type { InputState } from './input/inputState';
 import { attachKeyboard } from './input/keyboard';
 import { createPhysicsWorld } from './physics/world';
 import { PlayerController, type PlayerView } from './player/controller';
-import { blinksOut, Friend, jolt } from './player/friend';
+import { Friend } from './player/friend';
 import { Smash } from './player/smash';
 import type { Materials } from './render/materials';
 import { ShadowCulling } from './render/shadowCulling';
@@ -87,7 +88,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   const objects = placements.map(({ def, spots }) => new Destructible(context, def, spots));
   const fragile = objects.filter((o) => o.def.fragile), chain = new ChainReactions(objects, fragments);
   const trampolines = new Trampolines(scene, world, materials, events, toys.trampolines), balls = toys.balls.map((b) => new Ball(scene, world, materials, events, b, b.colors));
-  const player = new PlayerController(world), smash = new Smash([...objects, ...balls], events, () => coop.friends);
+  const player = new PlayerController(world), smash = new Smash([...objects, ...balls], events);
   world.step(); // lets the first movement query see the colliders
 
   const buster = createBuster(materials.plasticFigure), animator = new Animator(buster.rig);
@@ -129,12 +130,6 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     coins: () => useScore.getState().mine,
     onCoins: (id, count) => useScore.getState().hear(id, count),
     takeCoin: (...coin) => coins.take(...coin),
-    dropCoins(owner, drop, most) {
-      const places = coins.spill(owner, drop, player.position, Math.min(most, useScore.getState().mine));
-      useScore.getState().drop(places.length);
-      return places;
-    },
-    coinsDropped: (...drop) => coins.spilled(...drop),
     // Not right on top of the others, who most likely began in the same place.
     onJoined(others) {
       coins.clear(); // they came from his own town, which is no more
@@ -176,15 +171,6 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     }
     fragments.blast(x, z, tuning.smash.slam.radius + 1, tuning.smash.slam.blast);
   });
-  // As heavy as a blow at anything else, and whoever gets it feels it as well.
-  events.on('box', ({ x, z, dirX, dirZ, strong, final, remote, me }) => {
-    if (me) animator.flinch(dirX, dirZ, jolt(strong, final));
-    else if (remote) return;
-    else camera.watch(x + dirX * 1.5, z + dirZ * 1.5);
-    // The small ones do not hold up whoever gets them: he should be able to run away.
-    if (final || !me) freeze = final && strong ? tuning.smash.bigHitStop : tuning.smash.hitStop;
-    camera.kick(dirX, dirZ, !final ? 0.45 : strong ? 1 : 0.65);
-  });
   // Everybody who is near gets to see who it was.
   events.on('found', ({ x, z }) => {
     if (Math.hypot(x - player.position.x, z - player.position.z) > 12) return;
@@ -198,6 +184,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   function reset(): void {
     input.resetPressed = false;
     if (coop.seek.live) return; // no way out of a round of hide and seek
+    coop.lifting.stop();
     smash.cancel();
     player.reset();
     camera.snap(player.position);
@@ -263,6 +250,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       for (let i = clock.advance(played); i > 0 && freeze === 0; i--) step();
 
       player.view(clock.alpha, view);
+      coop.lifting.arrange(view);
       trampolines.render(played, view);
       view.y += groundHeight(view.x, view.z) + trampolines.lift(view.x, view.z);
       for (const ball of balls) ball.render(clock.alpha, played);
@@ -273,24 +261,27 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       for (const object of objects) object.render(dt);
       buster.mesh.position.set(view.x, view.y, view.z);
       buster.mesh.rotation.y = view.heading;
-      buster.mesh.visible = !blinksOut(coop.shield);
       // Things turn see-through when he is behind them, and in the same way he sees himself sitting in there.
       const { hideout } = coop.seek;
       size = damp(size, hideout ? Math.min(0.6, (hideout.def.size.y * SNUG) / TALL) : 1, 14, dt);
       buster.mesh.scale.setScalar(size > 0.995 ? 1 : size);
-      buster.mesh.renderOrder = animator.reeling ? DRAW_ORDER.boxed : DRAW_ORDER.buster;
       motion.heading = view.heading;
       motion.grounded = player.grounded;
       motion.landingSpeed = player.landingSpeed;
       motion.attack = smash.attack;
+      motion.carrying = coop.lifting.carries;
+      motion.riding = player.isCarried;
       player.landingSpeed = 0;
       animator.update(motion, played);
 
       for (const friend of coop.everybody) friend.render(dt, (x, z) => groundHeight(x, z) + trampolines.lift(x, z), view);
+      const { lifting } = coop, within = smash.isIdle ? lifting.within : null, find = within !== null && coop.seek.wants(within.since), lift = lifting.carries || (within !== null && !find), hint = useHint.getState();
+      if (hint.lift !== lift || hint.find !== find) useHint.setState({ lift, find });
       coop.report(performance.now());
 
       fx.update(dt, played > 0, fragments);
-      camera.update(view, player.velocity, played);
+      // Whoever sits on top of him has to fit in the picture as well.
+      camera.update(coop.lifting.carries ? { ...view, y: view.y + 1.6 } : view, player.velocity, played);
       camera.apply(threeCamera, dt);
       seeThrough.update(threeCamera.position, chest.set(view.x, view.y + 1.1, view.z), feet.set(view.x, view.y + 0.25, view.z), dt);
       shadows.look(threeCamera);

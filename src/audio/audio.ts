@@ -74,12 +74,6 @@ export function attachAudio(events: Emitter, listener: Vec3Like): () => void {
     if (leaves) play('leaves', loud);
   });
   events.on('coin', (at) => play('coin', own(at)));
-  // The same thump as when anything else is hit. With the hop comes something that says that it was all in fun.
-  events.on('box', ({ strong, final, me, ...at }) => {
-    const loud = me ? 1 : own(at);
-    play('hit', loud * (final ? 1 : 0.7), (final ? 1 : 1.2) * (strong ? 0.9 : 1.05));
-    if (final) { play('boing', loud * 0.7, strong ? 1.1 : 1.3); speak(0.8, loud, 'voiceWoo', 'voiceHuh'); }
-  });
   // The giggle is how he is found, so it carries farther than anything else he does.
   events.on('rustle', ({ giggle, ...at }) => { const loud = at.remote ? near(at) : 1; if (giggle) play('giggle', loud); play('leaves', loud * (giggle ? 0.5 : 0.8), 1.2); });
   events.on('found', (at) => { const loud = at.remote ? Math.max(0.5, near(at)) : 1; play('boing', loud * 0.8, 1.25); play('giggle', loud, 1.1); });
@@ -88,6 +82,8 @@ export function attachAudio(events: Emitter, listener: Vec3Like): () => void {
   events.on('fountain', (at) => play('water', near(at)));
   events.on('land', ({ speed, ...at }) => play('land', own(at) * clamp(speed / 12, 0.3, 1)));
   events.on('step', (at) => play('step', own(at)));
+  events.on('lift', (at) => { play('heave', own(at)); speak(0.8, own(at), 'voiceWoo', 'voiceHa'); });
+  events.on('hopOff', () => play('boing', 0.6, 1.25));
   events.on('jump', (at) => play('jump', own(at)));
   events.on('clack', ({ speed }) => play('clack', clamp(speed / 7, 0.25, 1), 0.85 + Math.random() * 0.4));
   events.on('bounce', ({ strength, ...at }) => { play('boing', own(at) * (0.6 + 0.4 * strength), 0.85 + 0.25 * strength); if (strength > 0.6) speak(0.5, own(at), 'voiceWoo'); });
