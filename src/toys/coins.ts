@@ -23,8 +23,11 @@ const GLITTERS = 0.1, RISEN = 0.18, DIVES = 0.24, GRAB = 0.38;
 const OVERHEAD = 2.9, CHEST = 1.3, GROWTH = 0.12;
 /** Beside each other over his head, when he takes several at once. */
 const ABREAST = [0, 0.55, -0.55] as const;
-/** How near he must be, from his middle to the coin's, and how high above it he can be. Generous: small thumbs do not steer that well. */
-const REACH = 1.15, REACH_UP = 1.7;
+/**
+ * How near he must be, from his middle to the coin's, and how high above it he can be. They touch at about 1, and from
+ * farther away it is sucked in: small thumbs do not steer that well. Any more than this would reach through a hedge.
+ */
+const REACH = 2, REACH_UP = 1.7;
 /** Buster must be able to stand where a coin lies, or he might not get to it. */
 const ROOM = tuning.player.radius + 0.1, HEDGE_ROOM = 0.38 + ROOM, PAD_ROOM = tuning.trampoline.radius + 0.8;
 /** Farther than this from the middle of the picture they cannot be seen. */
