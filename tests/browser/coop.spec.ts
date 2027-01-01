@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { budget } from '../../src/config/quality';
-import { coinsLying, pickUpCoin, ready, relay } from './start';
+import { coinsLying, pickUpCoin, ready, relay, walk } from './start';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -61,6 +61,29 @@ test('two iPads meet, pick colours and smash the same town', async ({ browser })
   await button(a, 'Rosa').tap();
   await expect.poll(async () => (await coop(b)).friends.length).toBe(1);
   await expect.poll(async () => (await coop(a)).condition === (await coop(b)).condition).toBe(true);
+  expect(problems).toEqual([]);
+});
+
+test('one lifts the other, who sits up there until he hops off', async ({ browser }) => {
+  const [a, b] = await Promise.all([ipad(browser), ipad(browser)]);
+  for (const page of [a, b]) await button(page, 'Spela multiplayer').tap();
+  await button(a, 'Röd').tap();
+  await expect(button(b, 'Röd')).toBeDisabled();
+  await button(b, 'Blå').tap();
+  await expect.poll(async () => (await coop(a)).friends.length).toBe(1);
+
+  // Out in the open. One takes a step towards the other, to face him.
+  await walk(b, -7.6, -5.4);
+  await walk(a, -11.5, -7);
+  await expect(a.getByLabel('Smash')).toBeVisible();
+  await walk(a, -9.3, -6);
+  await expect(a.getByLabel('Lyft')).toBeVisible();
+  await a.keyboard.press('KeyF');
+  await expect.poll(async () => (await coop(b)).at.y).toBeGreaterThan(2);
+  await Promise.all([a.screenshot({ path: 'test-results/lift-a.png' }), b.screenshot({ path: 'test-results/lift-b.png' })]);
+  await b.keyboard.press('Space');
+  await expect.poll(async () => (await coop(b)).at.y).toBeLessThan(0.3);
+  await expect.poll(async () => (await coop(a)).friends[0]!.y).toBeLessThan(0.3);
   expect(problems).toEqual([]);
 });
 

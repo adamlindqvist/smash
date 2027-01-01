@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useHint } from '../config/hint';
 import type { InputState } from '../input/inputState';
 import { TouchControls } from '../input/touch';
 import { touchLayout, type Circle } from '../input/touchLayout';
@@ -7,6 +8,34 @@ import './ui.css';
 function place(element: HTMLElement, { x, y }: { x: number; y: number }, r?: number): void {
   element.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
   if (r !== undefined) element.style.width = element.style.height = `${r * 2}px`;
+}
+
+/** What the big button does right now: a fist, or two hands that lift a friend. */
+function SmashIcon() {
+  const lift = useHint((s) => s.lift);
+  if (lift) return (
+    <svg className="lift" viewBox="0 0 216 216" aria-label="Lyft">
+      <g fill="#fff" stroke="#c76a00" strokeWidth="9" strokeLinejoin="round" paintOrder="stroke">
+        <circle cx="108" cy="58" r="22" />
+        <path d="M84 84h48q10 0 10 10v22q0 10-10 10H84q-10 0-10-10V94q0-10 10-10z" />
+        <path d="M36 92q0-12 11-12t11 12v34q0 10 10 10h80q10 0 10-10V92q0-12 11-12t11 12v44q0 36-36 36H72q-36 0-36-36z" />
+      </g>
+    </svg>
+  );
+  return (
+    <svg viewBox="0 0 216 216" aria-label="Smash">
+      <g transform="rotate(20 108 108) translate(4 2)" strokeLinejoin="round" strokeLinecap="round">
+        <g fill="#fff" stroke="#4f9a07" strokeWidth="9" paintOrder="stroke">
+          <rect x="58" y="43" width="25" height="58" rx="11" />
+          <rect x="86" y="38" width="25" height="60" rx="11" />
+          <rect x="114" y="41" width="25" height="62" rx="11" />
+          <rect x="142" y="50" width="24" height="60" rx="11" />
+          <path d="M52 98q0-14 14-14h32q13 0 13 12 0 10-9 12 18 4 32-2l32-4v18q0 26-20 36l-4 22H80l-2-20q-26-16-26-48z" />
+        </g>
+        <path d="M66 100h38q11 0 11 9t-11 9H88" fill="none" stroke="#4f9a07" strokeWidth="6" />
+      </g>
+    </svg>
+  );
 }
 
 /** Joystick and buttons. Rendered by React once; every touch updates the elements directly. */
@@ -68,18 +97,7 @@ export function TouchOverlay({ input }: { input: InputState }) {
         </svg>
       </div>
       <div className="button smash" ref={smash}>
-        <svg viewBox="0 0 216 216" aria-label="Smash">
-          <g transform="rotate(20 108 108) translate(4 2)" strokeLinejoin="round" strokeLinecap="round">
-            <g fill="#fff" stroke="#4f9a07" strokeWidth="9" paintOrder="stroke">
-              <rect x="58" y="43" width="25" height="58" rx="11" />
-              <rect x="86" y="38" width="25" height="60" rx="11" />
-              <rect x="114" y="41" width="25" height="62" rx="11" />
-              <rect x="142" y="50" width="24" height="60" rx="11" />
-              <path d="M52 98q0-14 14-14h32q13 0 13 12 0 10-9 12 18 4 32-2l32-4v18q0 26-20 36l-4 22H80l-2-20q-26-16-26-48z" />
-            </g>
-            <path d="M66 100h38q11 0 11 9t-11 9H88" fill="none" stroke="#4f9a07" strokeWidth="6" />
-          </g>
-        </svg>
+        <SmashIcon />
       </div>
     </div>
   );

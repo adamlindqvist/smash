@@ -23,11 +23,13 @@ export type Happening =
   | ['bounce', x: number, z: number, strength: number]
   | ['ball', ball: number, strength: number]
   /** One of the coins that came out of an object in that round was picked up. */
-  | ['coin', object: number, round: number, coin: number];
+  | ['coin', object: number, round: number, coin: number]
+  /** I lift somebody (his `since`), or want to put him down again. It is for him to say that he is carried, see `u`. */
+  | ['lift', whom: number] | ['putDown', whom: number];
 
 export type Message =
-  /** How things are with me, `c` milliseconds on my clock, how many coins I have if any, and what has happened since last time. */
-  | { t: 's'; c: number; p: Body; n?: number; a?: Blow; b?: BallState[]; e?: Happening[] }
+  /** How things are with me, `c` milliseconds on my clock, how many coins I have if any, who carries me (his `since`) if anybody, and what has happened since last time. */
+  | { t: 's'; c: number; p: Body; n?: number; u?: number; a?: Blow; b?: BallState[]; e?: Happening[] }
   /** The whole town, for the one who just came. The second time, a moment later, only what he has missed counts. */
   | { t: 'w'; to: string; again: number; o: ObjectState[]; b: BallState[] };
 
@@ -43,7 +45,7 @@ export function read(text: string): Message | null {
   try { m = JSON.parse(text); } catch { return null; }
   if (!m || typeof m !== 'object' || !Object.values(m).every(sound)) return null;
   if (m.t === 'w') return Array.isArray(m.o) && lists(m.o, 4) && Array.isArray(m.b) && lists(m.b, 9) ? m : null;
-  if (m.t !== 's' || typeof m.c !== 'number' || !lists([m.p], 8) || !['undefined', 'number'].includes(typeof m.n) || !lists(m.b, 9)) return null;
+  if (m.t !== 's' || typeof m.c !== 'number' || !lists([m.p], 8) || !['undefined', 'number'].includes(typeof m.n) || !['undefined', 'number'].includes(typeof m.u) || !lists(m.b, 9)) return null;
   return (m.a === undefined || m.a.length === 5) && (m.e === undefined || (Array.isArray(m.e) && m.e.every(Array.isArray))) ? m : null;
 }
 

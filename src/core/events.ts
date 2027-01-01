@@ -30,6 +30,10 @@ export interface GameEvents {
   jump: Whose & Vec3Like;
   land: Whose & Vec3Like & { speed: number };
   step: Whose & Vec3Like;
+  /** Somebody who stood here is lifted up by a friend. `remote` unless this player is one of the two. */
+  lift: Whose & Vec3Like;
+  /** This player hops down from the friend who carried him. */
+  hopOff: Vec3Like;
   /** A loose piece knocked against something. */
   clack: { speed: number };
   rebuild: Vec3Like & { size: number };

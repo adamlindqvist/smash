@@ -3,7 +3,7 @@ import { Spring } from '../core/spring';
 import { tuning } from '../config/tuning';
 import { BUSTER_SCALE } from './busterModel';
 import type { Attack } from '../player/smash';
-import { airborne, applyPose, attacks, clonePose, crouch, flex, mixPose, overheadStrike, overheadWindup, PUNCH_ANGLE, rest, slamDive, slamLand, type Pose } from './poses';
+import { airborne, applyPose, attacks, clonePose, crouch, flex, holdUp, mixPose, mixUpperBody, overheadStrike, overheadWindup, PUNCH_ANGLE, rest, riding, slamDive, slamLand, type Pose } from './poses';
 import type { Rig } from './rig';
 
 /** What the animation needs to know about the player this frame. */
@@ -14,6 +14,9 @@ export interface Motion {
   /** Downward speed if he touched down since last frame, otherwise 0. */
   landingSpeed: number;
   attack: Attack | null;
+  /** He holds a friend up over his head, or sits up there himself. */
+  carrying?: boolean;
+  riding?: boolean;
 }
 
 /** Model units: how far each foot swings, and how far he travels in one left-right cycle. */
@@ -37,7 +40,7 @@ export function footPath(phase: number): { z: number; y: number } {
 
 /**
  * Buster's body language, built up in layers every frame:
- * standing or running -> airborne -> landing -> punch -> springs that make hair, head and fists trail behind.
+ * standing or running -> airborne -> landing -> punch -> lifting or being lifted -> springs that make hair, head and fists trail behind.
  */
 export class Animator {
   /** Called each time a running foot hits the ground. */
@@ -48,11 +51,14 @@ export class Animator {
   private running = 0;
   private flying = 0;
   private landing = 0;
+  private holding = 0;
+  private sitting = 0;
   private readonly idle = { look: 0, lookTarget: 0, nextLook: 2, flex: 0, flexTime: -1, nextFlex: 4 };
 
   private readonly run = clonePose(rest);
   private readonly pose = clonePose(rest);
   private readonly base = clonePose(rest);
+  private readonly seated = clonePose(riding);
   private readonly punchStart = clonePose(rest);
   private readonly punch = clonePose(rest);
   private punchSerial = -1;
@@ -86,6 +92,7 @@ export class Animator {
     mixPose(this.pose, this.pose, airborne, this.flying);
     mixPose(this.pose, this.pose, crouch, smooth(this.landing) * (1 - this.running * 0.55));
     this.layerPunch(motion.attack);
+    this.layerLift(motion, dt);
 
     this.cheatToCamera(motion.heading, dt);
     this.updateSquash(motion);
@@ -192,6 +199,20 @@ export class Animator {
       from.at[2] = stepZ + (to.at[2] - stepZ) * legs;
       from.yaw = from.yaw + this.yaw + (to.yaw - from.yaw - this.yaw) * legs;
     }
+  }
+
+  /** Arms straight up while the legs do what they did before, or sitting up there, kicking and waving. */
+  private layerLift(motion: Motion, dt: number): void {
+    this.holding = damp(this.holding, motion.carrying ? 1 : 0, 16, dt);
+    this.sitting = damp(this.sitting, motion.riding ? 1 : 0, 14, dt);
+    const { pose, seated, time } = this;
+    if (this.holding > 0.01) mixUpperBody(pose, holdUp, this.holding);
+    if (this.sitting < 0.01) return;
+    const kick = Math.sin(time * 11), wave = Math.sin(time * 7) * 0.22;
+    for (const [foot, k] of [[seated.footL, kick], [seated.footR, -kick]] as const) { foot.at[1] = riding.footL.at[1] + k * 0.13; foot.at[2] = riding.footL.at[2] + k * 0.1; }
+    seated.chest.rotate[2] = wave * 0.5;
+    seated.armL.fore[0] = riding.armL.fore[0] + wave; seated.armR.fore[0] = riding.armR.fore[0] + wave;
+    mixPose(pose, pose, seated, this.sitting);
   }
 
   /** Like an actor on stage he turns his face, and a little of his chest, towards the audience, even mid-punch. */

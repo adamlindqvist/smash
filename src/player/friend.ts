@@ -2,7 +2,8 @@ import type * as THREE from 'three';
 import { Animator, type Motion } from '../character/animator';
 import { createBuster, type Buster } from '../character/busterModel';
 import { looks, type LookName } from '../character/looks';
-import { angleDelta } from '../core/math';
+import { angleDelta, clamp } from '../core/math';
+import { tuning } from '../config/tuning';
 import { DRAW_ORDER } from '../fx/drawOrder';
 import { ATTACKS, type Blow, type Body } from '../net/protocol';
 import type { Attack } from './smash';
@@ -18,11 +19,18 @@ export class Friend {
   /** In town, and heard from. */
   here = false;
   onStep: (() => void) | null = null;
+  /** He holds somebody up, or is held up himself. */
+  carrying = false;
+  riding = false;
 
   private readonly buster: Buster;
   private readonly animator: Animator;
   private readonly motion: Motion = { velocity: this.velocity, heading: 0, grounded: true, landingSpeed: 0, attack: null };
   private readonly attack: Attack = { kind: 'punch', side: 1, serial: 0, time: 0, hitAt: null };
+
+  /** On top of whom he is shown, or was a moment ago, and how much: 0 is where he is according to his own iPad. */
+  private readonly seat = { x: 0, y: 0, z: 0, heading: 0 };
+  private share = 0;
 
   constructor(private readonly scene: THREE.Scene, material: THREE.Material) {
     this.buster = createBuster(material, looks.green, true);
@@ -36,7 +44,12 @@ export class Friend {
 
   setLook(look: LookName): void { this.buster.setLook(looks[look]); }
 
-  leave(): void { this.here = false; this.buster.mesh.visible = false; }
+  get grounded(): boolean { return this.motion.grounded; }
+
+  /** Whoever carries him is shown at `at`. */
+  sit({ x, y, z }: { x: number; y: number; z: number }, heading: number): void { Object.assign(this.seat, { x, y: y + tuning.lift.height, z, heading }); }
+
+  leave(): void { this.here = this.riding = this.carrying = false; this.share = 0; this.buster.mesh.visible = false; }
 
   /** `k` of the way from one report to the next, and then `beyond` seconds further on. `apart` is the time between them in seconds. */
   show(a: { p: Body; a?: Blow }, b: { p: Body; a?: Blow }, k: number, apart: number, beyond: number): void {
@@ -61,14 +74,19 @@ export class Friend {
 
   land(speed: number): void { this.motion.landingSpeed = speed; }
 
-  render(dt: number, ground: number, focus: { x: number; z: number }): void {
-    const { mesh } = this.buster, { x, y, z } = this.position;
+  /** `ground` is how high it is at a place. */
+  render(dt: number, ground: (x: number, z: number) => number, focus: { x: number; z: number }): void {
+    const { mesh } = this.buster, { position: p, seat, motion } = this;
+    this.share = clamp(this.share + (this.riding ? dt : -dt) / tuning.lift.rise, 0, 1);
+    const k = this.share * this.share * (3 - 2 * this.share), x = p.x + (seat.x - p.x) * k, y = p.y + (seat.y - p.y) * k, z = p.z + (seat.z - p.z) * k;
     mesh.visible = this.here && Math.hypot(x - focus.x, z - focus.z) < IN_VIEW;
     if (!this.here) return;
-    mesh.position.set(x, y + ground, z);
-    mesh.rotation.y = this.motion.heading = this.heading;
-    this.animator.update(this.motion, dt);
-    this.motion.landingSpeed = 0;
+    mesh.position.set(x, y + ground(x, z), z);
+    mesh.rotation.y = motion.heading = this.heading + angleDelta(this.heading, seat.heading) * k;
+    motion.carrying = this.carrying;
+    motion.riding = this.riding;
+    this.animator.update(motion, dt);
+    motion.landingSpeed = 0;
   }
 
   /** Shows him for a frame behind the menu, so that nothing stutters when he comes. */

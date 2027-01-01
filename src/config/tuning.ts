@@ -51,6 +51,29 @@ export const tuning = {
     hitStop: 0.05,
     bigHitStop: 0.075,
   },
+  /** Friends can lift each other up and carry each other around for a little while. */
+  lift: {
+    /** How near a friend has to be, from middle to middle, and how far to either side of straight ahead. */
+    reach: 2,
+    facing: 60 * deg,
+    /** One of them may have run a little farther before the other iPad hears of it. */
+    leeway: 2,
+    /** Greatest difference in height between the two. */
+    step: 0.6,
+    /** Seconds on the way up, and until he is put down by himself. */
+    rise: 0.28,
+    seconds: 4,
+    /** Seconds that nobody can lift him again. */
+    rest: 3,
+    /** How high above the other one's feet he has his own. */
+    height: 2.25,
+    /** Running speed with somebody over his head. */
+    speedScale: 0.85,
+    /** He hops off this fast, upwards and ahead, and cannot steer for this long at most. */
+    hopUp: 4,
+    hopAhead: 3.6,
+    hopTime: 0.6,
+  },
   /** Run onto it and he flies. Heights in units; an ordinary jump is 1.6. */
   trampoline: { radius: 1.05, height: 3.5, slamHeight: 4.7, dwell: 0.1, dip: 0.2, fading: 0.72 },
   ball: {

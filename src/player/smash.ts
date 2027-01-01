@@ -18,22 +18,35 @@ export interface Attack {
   hitAt: number | null;
 }
 
+/** What else the button is for: lifting a friend, and putting him down again. */
+export interface Hands {
+  /** He carries somebody or is carried himself, and cannot smash anything. */
+  readonly full: boolean;
+  readonly carries: boolean;
+  /** Returns true if that was what the button was for. */
+  press(): boolean;
+}
+
 interface Player { position: { x: number; y: number; z: number }; heading: number; grounded: boolean }
 
 /**
  * Buster's attacks. One button does it all: tap for a punch, keep going and every third blow is a
- * two-handed smash, press in the air for a ground slam.
+ * two-handed smash, press in the air for a ground slam. Nobody can be hit: right in front of a friend it lifts him up.
  */
 export class Smash {
   attack: Attack | null = null;
   /** What the attack asks of the legs. */
   readonly drive: Drive = { heading: null, velocity: null, speedScale: 1, fall: null };
 
+  hands: Hands | null = null;
+
   private side = -1;
   private serial = 0;
   private combo = 0;
   private sinceAttack = Infinity;
   private queued = false;
+  /** The button has lifted somebody and does nothing more until it is let go. */
+  private spent = false;
   private aim: Aim | null = null;
   private readonly glide = { x: 0, z: 0 };
 
@@ -41,11 +54,23 @@ export class Smash {
 
   /** One fixed step, before the player moves. */
   step(input: InputState, player: Player): void {
+    const { hands } = this;
+    if (!input.smashHeld) this.spent = false;
     if (input.smashPressed) {
       input.smashPressed = false;
-      this.queued = true;
+      // Whoever is busy smashing goes on with that.
+      if (hands && (hands.full || this.isIdle) && hands.press()) this.spent = true;
+      else this.queued = true;
     }
-    const wanted = this.queued || input.smashHeld, { attack } = this;
+    if (hands?.full) {
+      this.spent = input.smashHeld;
+      if (this.attack) this.cancel();
+      this.queued = false;
+      this.sinceAttack = Infinity;
+      this.drive.speedScale = hands.carries ? tuning.lift.speedScale : 1;
+      return;
+    }
+    const wanted = this.queued || (input.smashHeld && !this.spent), { attack } = this;
     this.sinceAttack = attack ? 0 : this.sinceAttack + STEP;
     if (!attack) {
       if (wanted) this.start(player);
@@ -59,6 +84,9 @@ export class Smash {
     }
     this.updateDrive();
   }
+
+  /** Neither smashing nor about to go on with it. */
+  get isIdle(): boolean { return !this.attack && this.sinceAttack >= s.comboWindow; }
 
   cancel(): void {
     this.attack = null;

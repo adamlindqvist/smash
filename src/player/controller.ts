@@ -7,7 +7,7 @@ import { isInside } from '../world/bounds';
 
 const t = tuning.player, STEP = tuning.physics.step;
 const FEET = t.halfHeight + t.radius, SKIN = 0.02;
-const JUMP_SPEED = Math.sqrt(2 * t.riseGravity * t.jumpHeight);
+const { lift } = tuning, JUMP_SPEED = Math.sqrt(2 * t.riseGravity * t.jumpHeight);
 
 // "Up" on the stick is always up the screen.
 const { yaw } = tuning.camera;
@@ -22,7 +22,7 @@ export interface PlayerView { x: number; y: number; z: number; heading: number }
 
 /**
  * Runs, jumps and slides along obstacles. Buster is moved by code and only asks the physics engine
- * what is in the way, so nothing can knock him over.
+ * what is in the way, so nothing can knock him over. A friend can carry him for a while.
  */
 export class PlayerController {
   /** Feet position. */
@@ -34,6 +34,8 @@ export class PlayerController {
   landingSpeed = 0;
   onJump: (() => void) | null = null;
   onLand: ((speed: number) => void) | null = null;
+  /** He presses jump while somebody carries him. */
+  onHopOff: (() => void) | null = null;
 
   private readonly previous: PlayerView = { x: 0, y: 0, z: 0, heading: 0 };
   private readonly body: RAPIER_NS.RigidBody;
@@ -42,6 +44,10 @@ export class PlayerController {
   private sinceGrounded = 0;
   private sinceJumpPressed = Infinity;
   private heldFor = 0;
+  /** Where he is while somebody carries him. */
+  private seat: PlayerView | null = null;
+  /** Seconds left of hopping down from there. */
+  private hopping = 0;
   private rescue: { from: PlayerView; to: { x: number; z: number }; time: number } | null = null;
 
   constructor(private readonly world: RAPIER_NS.World) {
@@ -61,7 +67,8 @@ export class PlayerController {
     this.position.y = 0;
     this.velocity.x = this.velocity.y = this.velocity.z = 0;
     this.heading = 0.4;
-    this.heldFor = 0;
+    this.heldFor = this.hopping = 0;
+    this.seat = null;
     this.rescue = null;
     this.syncBody(true);
     this.remember();
@@ -82,19 +89,43 @@ export class PlayerController {
     this.sinceGrounded = this.sinceJumpPressed = Infinity;
   }
 
+  /** Somebody carries him, and holds him there. */
+  carry(seat: PlayerView, { x, z }: { x: number; z: number }): void {
+    this.seat = seat;
+    this.velocity.x = x; this.velocity.y = 0; this.velocity.z = z;
+    this.grounded = false;
+  }
+
+  /** Nobody carries him any longer: he hops down that way. */
+  setDown(dirX: number, dirZ: number): void {
+    this.seat = null;
+    this.syncBody(true);
+    this.remember();
+    const { x, y, z } = this.position, upright = { x: 0, y: 0, z: 0, w: 1 };
+    // Up in a tree or under a roof there is no room for him.
+    if (this.world.intersectionWithShape({ x, y: y + FEET + SKIN, z }, upright, new RAPIER.Capsule(t.halfHeight, t.radius), undefined, collision.player, this.collider)) return this.startRescue(0);
+    this.launch(lift.hopUp);
+    this.velocity.x = dirX * lift.hopAhead;
+    this.velocity.z = dirZ * lift.hopAhead;
+    this.hopping = lift.hopTime;
+  }
+
+  get isCarried(): boolean { return this.seat !== null; }
   get speed(): number { return Math.hypot(this.velocity.x, this.velocity.z); }
   get isRescued(): boolean { return this.rescue !== null; }
 
   /** Advances one fixed step. */
   step(input: InputState, drive: Drive = FREE): void {
     this.remember();
+    if (this.seat) return this.stepCarried(input, this.seat);
     if (this.rescue) return this.stepRescue(input);
 
     const wantX = SCREEN_RIGHT.x * input.move.x + SCREEN_UP.x * input.move.y;
     const wantZ = SCREEN_RIGHT.z * input.move.x + SCREEN_UP.z * input.move.y;
     const steering = Math.hypot(wantX, wantZ) > 0.01;
     const top = t.maxSpeed * drive.speedScale;
-    if (drive.velocity) {
+    if (this.hopping > 0) this.hopping -= STEP;
+    else if (drive.velocity) {
       this.velocity.x = drive.velocity.x;
       this.velocity.z = drive.velocity.z;
     } else this.accelerate(wantX * top, wantZ * top, steering);
@@ -112,7 +143,7 @@ export class PlayerController {
         this.landingSpeed = falling;
         this.onLand?.(falling);
       }
-      this.velocity.y = 0;
+      this.velocity.y = this.hopping = 0;
       this.sinceGrounded = 0;
     } else this.sinceGrounded += STEP;
     this.grounded = landed;
@@ -225,6 +256,15 @@ export class PlayerController {
     this.position.y = Math.max(r.from.y, 0) * (1 - ease) + Math.sin(ease * Math.PI) * 0.8 + floor * ease;
     this.syncBody(true);
     if (k === 1) { this.rescue = null; this.grounded = false; }
+  }
+
+  private stepCarried(input: InputState, { x, y, z, heading }: PlayerView): void {
+    this.position.x = x; this.position.y = y; this.position.z = z;
+    this.heading = heading;
+    this.syncBody(true);
+    const off = input.jumpPressed;
+    input.jumpPressed = false;
+    if (off) this.onHopOff?.();
   }
 
   private remember(): void {

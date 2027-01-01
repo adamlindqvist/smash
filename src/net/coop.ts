@@ -5,6 +5,8 @@ import type { Friend } from '../player/friend';
 import type { Smash } from '../player/smash';
 import type { Ball } from '../toys/ball';
 import type { Trampolines } from '../toys/trampoline';
+import { chooseTarget } from '../player/targeting';
+import { Lifting, type Liftable } from './lifting';
 import { Playout } from './playout';
 import { ATTACKS, read, short, SOURCES, type BallState, type Blow, type Body, type Happening, type Message, type ObjectState } from './protocol';
 import type { Member } from './roster';
@@ -52,7 +54,7 @@ export interface CoopParts {
   onJoined(others: number): void;
 }
 
-interface Peer { id: string; since: number; friend: Friend; playout: Playout<Report>; heardAt: number; silent: boolean; tellAgainAt: number }
+interface Peer extends Liftable { id: string; playout: Playout<Report>; heardAt: number; silent: boolean; tellAgainAt: number }
 
 /**
  * Keeps up to five towns alike. Each iPad runs its own Buster and everything he hits, at once and without asking.
@@ -72,6 +74,7 @@ export class Coop {
   private sentAt = -Infinity;
   private last = '';
   private readonly lastBalls: string[] = [];
+  readonly lifting: Lifting<Peer>;
 
   constructor(private readonly wire: Wire, private readonly world: string, private readonly parts: CoopParts, clock = () => performance.now()) {
     const { context, objects, balls, events } = parts;
@@ -86,6 +89,11 @@ export class Coop {
       if (remote) return;
       const i = balls.findIndex((b) => b.position.x === x && b.position.z === z);
       if (i >= 0) this.tell(['ball', i, short(strength)]);
+    });
+    const { player, smash } = parts, sturdy = [...objects.filter((o) => !o.isFragile), ...balls];
+    this.lifting = new Lifting<Peer>({
+      player, smash, events, tell: (h) => this.tell(h),
+      blocked(distance) { const aim = chooseTarget(sturdy, player.position.x, player.position.z, player.heading); return aim !== null && aim.distance < distance; },
     });
     wire.onMessage = (from, text) => this.hear(from, text, clock());
   }
@@ -113,13 +121,14 @@ export class Coop {
       else if (shown) peer.friend.show(shown.a, shown.b, shown.k, (shown.b.c - shown.a.c) / 1000, shown.beyond);
     }
     this.present = [...this.peers.values()].map((p) => p.friend).filter((f) => f.here);
+    this.lifting.update([...this.peers.values()], this.me, now);
   }
 
   /** Once per frame, after the world has moved. */
   report(now: number): void {
     const since = now - this.sentAt;
     if (!this.together || since < SEND_EVERY || !this.agreed) return;
-    const { player, smash, balls } = this.parts, coins = this.parts.coins(), { position: p, velocity: v } = player, { attack } = smash;
+    const { player, smash, balls } = this.parts, coins = this.parts.coins(), up = this.lifting.carriedBy, { position: p, velocity: v } = player, { attack } = smash;
     const body = [...[p.x, p.y, p.z, player.heading, v.x, v.y, v.z].map(short), player.grounded ? 1 : 0] as Body;
     const blow = attack ? [ATTACKS.indexOf(attack.kind), attack.side, attack.serial, short(attack.time), attack.hitAt === null ? -1 : short(attack.hitAt)] as Blow : undefined;
     const still = since >= STILL_EVERY, moved: BallState[] = [];
@@ -130,11 +139,11 @@ export class Coop {
       this.lastBalls[i] = text;
       moved.push(state);
     });
-    const current = JSON.stringify([body, blow, coins]);
+    const current = JSON.stringify([body, blow, coins, up]);
     if (current === this.last && !moved.length && !this.happened.length && !still) return;
     this.last = current;
     this.sentAt = now;
-    this.say({ t: 's', c: Math.round(now), p: body, ...(coins && { n: coins }), ...(blow && { a: blow }), ...(moved.length && { b: moved }), ...(this.happened.length && { e: this.happened }) });
+    this.say({ t: 's', c: Math.round(now), p: body, ...(coins && { n: coins }), ...(up && { u: up }), ...(blow && { a: blow }), ...(moved.length && { b: moved }), ...(this.happened.length && { e: this.happened }) });
     this.happened = [];
   }
 
@@ -163,7 +172,7 @@ export class Coop {
       const friend = spare.pop() ?? this.parts.newFriend();
       friend.setLook(look!);
       friend.onStep = () => this.parts.footfall('step', friend.position, 0, true);
-      this.peers.set(name, { id: name, since, friend, playout: new Playout(), heardAt: now, silent: false, tellAgainAt: Infinity });
+      this.peers.set(name, { id: name, since, friend, playout: new Playout(), heardAt: now, silent: false, tellAgainAt: Infinity, carriedBy: 0, restUntil: -Infinity });
     }
     if (entered) {
       this.happened = [];
@@ -209,7 +218,9 @@ export class Coop {
   }
 
   /** Its time has come: does here what was done there. */
-  private reached({ id, friend }: Peer, { p, n = 0, b = [], e = [] }: Report): void {
+  private reached(peer: Peer, { p, n = 0, u = 0, b = [], e = [] }: Report): void {
+    const { id, friend } = peer;
+    peer.carriedBy = u;
     this.parts.onCoins(id, n);
     const { objects, balls, trampolines, events, footfall } = this.parts, at = { x: p[0], y: p[1], z: p[2] };
     for (const [i, turn, holder, ...rest] of b) {
@@ -227,6 +238,8 @@ export class Coop {
       case 'bounce': trampolines.spring(h[1], h[2]); events.emit('bounce', { x: h[1], y: 0.3, z: h[2], strength: h[3], remote: true }); break;
       case 'ball': if (balls[h[1]]?.mine === false) balls[h[1]]!.thump(h[2]); break;
       case 'coin': this.parts.takeCoin(h[1], h[2], h[3], friend.position); break;
+      case 'lift': this.lifting.lifted(peer, h[1]); break;
+      case 'putDown': this.lifting.putDown(peer, h[1]); break;
     }
   }
 

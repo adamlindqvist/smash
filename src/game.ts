@@ -7,6 +7,7 @@ import { createBuster } from './character/busterModel';
 import type { Look } from './character/looks';
 import { Coop, type Wire } from './net/coop';
 import { describeWorld } from './net/protocol';
+import { useHint } from './config/hint';
 import { useScore } from './config/score';
 import { tuning } from './config/tuning';
 import { FixedClock } from './core/clock';
@@ -166,6 +167,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
 
   function reset(): void {
     input.resetPressed = false;
+    coop.lifting.stop();
     smash.cancel();
     player.reset();
     camera.snap(player.position);
@@ -229,6 +231,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       for (let i = clock.advance(played); i > 0 && freeze === 0; i--) step();
 
       player.view(clock.alpha, view);
+      coop.lifting.arrange(view);
       trampolines.render(played, view);
       view.y += groundHeight(view.x, view.z) + trampolines.lift(view.x, view.z);
       for (const ball of balls) ball.render(clock.alpha, played);
@@ -243,14 +246,19 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       motion.grounded = player.grounded;
       motion.landingSpeed = player.landingSpeed;
       motion.attack = smash.attack;
+      motion.carrying = coop.lifting.carries;
+      motion.riding = player.isCarried;
       player.landingSpeed = 0;
       animator.update(motion, played);
 
-      for (const friend of company) { const { x, z } = friend.position; friend.render(dt, groundHeight(x, z) + trampolines.lift(x, z), view); }
+      for (const friend of company) friend.render(dt, (x, z) => groundHeight(x, z) + trampolines.lift(x, z), view);
+      const lift = coop.lifting.carries || (smash.isIdle && coop.lifting.within !== null);
+      if (useHint.getState().lift !== lift) useHint.setState({ lift });
       coop.report(performance.now());
 
       fx.update(dt, played > 0, fragments);
-      camera.update(view, player.velocity, played);
+      // Whoever sits on top of him has to fit in the picture as well.
+      camera.update(coop.lifting.carries ? { ...view, y: view.y + 1.6 } : view, player.velocity, played);
       camera.apply(threeCamera, dt);
       seeThrough.update(threeCamera.position, chest.set(view.x, view.y + 1.1, view.z), feet.set(view.x, view.y + 0.25, view.z), dt);
       shadows.look(threeCamera);

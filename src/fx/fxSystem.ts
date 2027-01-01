@@ -65,6 +65,7 @@ export class FxSystem {
       }
     });
     events.on('glitter', ({ x, y, z }) => this.glints.sparkle(x, y, z));
+    events.on('lift', ({ x, y, z }) => this.glints.sparkle(x, surfaceHeight(x, z) + y + 2.6, z));
     // On a roof all of this happens up there.
     events.on('slam', ({ x, y, z }) => {
       const floor = surfaceHeight(x, z) + y;
