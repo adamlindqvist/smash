@@ -55,6 +55,19 @@ describe('coins', () => {
     expect(coins.places).toEqual([]);
   });
 
+  it('are sucked in by somebody who only comes near, but not from far away', () => {
+    const { thing, coins, picked, wait } = one('hydrant');
+    thing.hit({ ...blow, power: 9 });
+    const { x, z } = coins.places[0]!;
+    wait(1);
+    wait(0.1, { x, y: 0, z: z - 2.1 });
+    const before = picked.length;
+    expect(coins.places).toContainEqual(expect.objectContaining({ x, z }));
+    wait(0.1, { x, y: 0, z: z - 1.9 });
+    expect(picked.length).toBeGreaterThan(before);
+    expect(coins.places).not.toContainEqual(expect.objectContaining({ x, z }));
+  });
+
   it('leap up over his head before they are his, also when they were about to disappear', () => {
     const { thing, coins, wait } = one('hydrant'), matrix = new THREE.Matrix4();
     const height = () => { coins.render(0, { x: 0, z: 0 }); coins.mesh.getMatrixAt(0, matrix); return coins.mesh.count ? matrix.elements[13]! : null; };
