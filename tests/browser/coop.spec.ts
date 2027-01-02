@@ -211,7 +211,7 @@ test('both get on again by themselves when the network fails', async ({ browser 
 });
 
 test('five Busters going wild side by side stay within the frame budget, and a sixth plays alone', { tag: '@long' }, async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(300_000); // six games at once on one computer
   const pages = await Promise.all(['fire', 'propeller', 'pirate', 'chef', 'viking'].map((hat) => ipad(browser, true, { coins: 0, hats: [hat], worn: hat }))), a = pages[0]!;
   for (const [i, look] of ['Grön', 'Blå', 'Röd', 'Gul', 'Rosa'].entries()) {
     await button(pages[i]!, 'Spela multiplayer').tap();

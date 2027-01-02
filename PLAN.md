@@ -245,7 +245,7 @@ Ljuden genereras av ett eget skript, så att vi slipper licensfrågor.
 - *Uthållighetstest i webbläsare:* 500 krossningar med snabbspolad tid. Antalet fysikkroppar, geometrier och texturer ska vara oförändrat och minnet ska plana ut.
 - *Bygget* stoppas av typfel.
 - *Till vardags:* `npm test` (60 bilar i stället för 500) och `npm run test:browser` (utan de långa testerna, märkta `@long`). Webbläsartesterna provar det senaste bygget, så kör `npm run build` först.
-- *De tunga testerna hör hemma i CI* och körs inte i en arbetssession, se `CLAUDE.md`. GitHub krossar alla 500 bilar vid varje push till `main`, men kör inga webbläsartester ännu. `npm run test:full` bygger och kör allt på en dator med grafikkort.
+- *De tunga testerna hör hemma i CI* och körs inte i en arbetssession, se `CLAUDE.md`. GitHub kör webbläsartesterna vid varje push, och krossar alla 500 bilar vid varje push till `main`. `npm run test:full` bygger och kör allt på en dator med grafikkort.
 
 **På riktig iPad** – en simulator säger inget om prestanda
 - `?debug` visar FPS, längsta bildruta, ritanrop och antal fysikkroppar.

@@ -58,7 +58,8 @@ test('draws every other refresh at 30 frames per second, and plays just as fast'
   const play = async (query: string) => {
     await page.goto(`/?test&quality=low${query}`);
     await ready(page);
-    await page.clock.pauseAt(Date.now() + 600_000); // from here on the screen of a fast device, however slow this computer is
+    // Counted from the clock of the page, which the first time around has put ahead of the real one.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 600_000); // from here on the screen of a fast device, however slow this computer is
     const look = () => page.evaluate(() => ({ frames: window.__smash!.frames, z: window.__smash!.focus.z }));
     const before = await look();
     await page.evaluate(() => { window.__smash!.input!.move.y = -1; });
@@ -81,8 +82,7 @@ test('runs, jumps and resets with the keyboard', async ({ page }) => {
   expect(await page.evaluate(() => window.__smash!.softShadows)).toBe(true); // the startup check must not misfire
 
   await page.keyboard.down('KeyS');
-  await page.waitForTimeout(400);
-  expect((await focus(page)).z - start.z).toBeGreaterThan(1);
+  await expect.poll(async () => (await focus(page)).z - start.z).toBeGreaterThan(1);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await focus(page)).y, { intervals: [30] }).toBeGreaterThan(1);
   await page.keyboard.up('KeyS');

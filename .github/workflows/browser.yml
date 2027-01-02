@@ -37,7 +37,7 @@ jobs:
         working-directory: relay
       - run: npm run build
       # One at a time, so that they do not slow each other down. The long ones need more than the usual 45 seconds.
-      - run: npx playwright test ${{ matrix.spec }}.spec.ts --workers 1 --timeout 300000
+      - run: npx playwright test ${{ matrix.spec }}.spec.ts --workers 1 --timeout 300000 --reporter list
         env:
           FULL: 1
       - uses: actions/upload-artifact@v7
