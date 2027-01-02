@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { budget } from '../../src/config/quality';
+import { tuning } from '../../src/config/tuning';
 import { playLocal, ready } from './start';
 
 const focus = (page: Page) => page.evaluate(() => ({ ...window.__smash!.focus }));
@@ -73,7 +74,7 @@ test('draws every other refresh at 30 frames per second, and plays just as fast'
   expect(full.frames).toBeGreaterThan(55);
   expect(half.frames / full.frames).toBeCloseTo(0.5, 1);
   expect(full.distance).toBeGreaterThan(1);
-  expect(Math.abs(half.distance - full.distance)).toBeLessThan(0.3);
+  expect(Math.abs(half.distance - full.distance)).toBeLessThan(tuning.player.maxSpeed * (2 / 30)); // the last of the slower frames may still be on its way, at either end
 });
 
 test('runs, jumps and resets with the keyboard', async ({ page }) => {

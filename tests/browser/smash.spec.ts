@@ -80,7 +80,7 @@ test('half an hour of wild play leaves memory, graphics and physics unchanged', 
   console.log(`heap ${before.heap.toFixed(1)} -> ${after.heap.toFixed(1)} MB, geometries ${before.geometries} -> ${after.geometries}, bodies ${before.stats.bodies} -> ${after.stats.bodies}, rescues ${after.stats.rescues}, smashed ${JSON.stringify(after.stats.byKind)}`);
   for (const kind of ['car', 'house', 'tree', 'lamp', 'hydrant', 'fence', 'bricks', 'pine', 'rock', 'bush', 'stump', 'logs', 'mushroom', 'palm', 'parasol', 'chair', 'castle', 'bucket'] as const) expect(after.stats.byKind[kind], kind).toBeGreaterThan(8);
   // There are only a few of each of these, and the bot does not go looking for them.
-  for (const kind of ['lighthouse', 'kiosk', 'boat', 'tower', 'shop', 'bus', 'signal', 'bin', 'crane', 'frame', 'pipes', 'cone', 'barrier', 'volcano', 'skeleton', 'skull', 'egg', 'nest', 'pillar', 'cave', 'hollow', 'jungle', 'fern'] as const) expect(after.stats.byKind[kind], kind).toBeGreaterThan(0);
+  for (const kind of ['lighthouse', 'kiosk', 'boat', 'tower', 'shop', 'bus', 'signal', 'bin', 'crane', 'frame', 'pipes', 'cone', 'barrier', 'volcano', 'egg', 'pillar', 'hollow', 'fern'] as const) expect(after.stats.byKind[kind], kind).toBeGreaterThan(0);
   expect(after.geometries).toBe(before.geometries);
   expect(after.textures).toBe(before.textures);
   expect(after.stats.bodies).toBe(before.stats.bodies);

@@ -15,14 +15,15 @@ concurrency:
 
 jobs:
   play:
-    name: ${{ matrix.spec }}
+    name: ${{ matrix.files }}
     # A Mac, since it draws with Metal like the iPad does. The machines with Linux have no graphics card.
     runs-on: macos-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        spec: [budget, coop, hats, menu, smash, touch]
+        # The short ones together: there are not always many Macs to be had.
+        files: [budget.spec.ts, coop.spec.ts, smash.spec.ts, hats.spec.ts menu.spec.ts touch.spec.ts]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -37,12 +38,12 @@ jobs:
         working-directory: relay
       - run: npm run build
       # One at a time, so that they do not slow each other down. The long ones need more than the usual 45 seconds.
-      - run: npx playwright test ${{ matrix.spec }}.spec.ts --workers 1 --timeout 300000 --reporter list
+      - run: npx playwright test ${{ matrix.files }} --workers 1 --timeout 300000 --reporter list
         env:
           FULL: 1
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: ${{ matrix.spec }}
+          name: ${{ matrix.files }}
           path: test-results
           if-no-files-found: ignore

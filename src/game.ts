@@ -105,7 +105,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   const bricks = new LooseBricks(scene, materials, fragments, placements.flatMap((p) => [...p.def.bits]));
   const standing = new Standing(placements.map((p) => p.def), materials), context: DestructionContext = { scene, world, fragments, bricks, events, materials, standing };
   const objects = placements.map(({ def, spots }) => new Destructible(context, def, spots));
-  context.resting = new RestingShadows(scene, materials.plastic, objects);
+  const resting = context.resting = new RestingShadows(scene, materials.plastic, objects);
   const fragile = objects.filter((o) => o.def.fragile), chain = new ChainReactions(objects, fragments);
   const trampolines = new Trampolines(scene, world, materials, events, toys.trampolines), balls = toys.balls.map((b) => new Ball(scene, world, materials, events, b, b.colors));
   const savings = useSavings.getState, piggy: PiggyBank = new PiggyBank(scene, world, materials, events, { isFull: () => fullness(savings()) === 1, open: () => savings().open() }, objects, (x, z, near, extra) => coins.hasRoom(x, z, near, extra) && coop.everybody.every(({ pig }) => pig.state === 'away' || Math.hypot(pig.position.x - x, pig.position.z - z) > PIGS_APART));
@@ -351,7 +351,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       piggy.warm(visible);
       headwear.warm(visible);
       for (const mesh of [crabs.mesh, crater.mesh, ...herd.meshes, ...longneck.meshes, ...trampolines.meshes, ...balls.map((b) => b.mesh)]) { mesh.visible = true; mesh.frustumCulled = !visible; }
-      for (const mesh of standing.meshes) mesh.frustumCulled = !visible;
+      for (const mesh of [...standing.meshes, ...resting.meshes]) mesh.frustumCulled = !visible;
       if (visible) scene.add(samples); else samples.removeFromParent();
       // One broken object of every kind uploads all the parts; they share their shapes with the others.
       const seen = new Set<unknown>();
