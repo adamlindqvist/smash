@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { palette as c } from '../config/palette';
-import { block, castSimpleShadow, cylinder, lathe, nub, roundedBox, Sculpt, slab } from '../render/geometry';
+import { APART, block, castSimpleShadow, cylinder, lathe, nub, roundedBox, Sculpt, slab } from '../render/geometry';
 import type { Quality } from '../config/quality';
 import type { Materials } from '../render/materials';
 import { dropUnseen } from '../render/unseen';
@@ -71,14 +71,16 @@ function forestFloor(s: Sculpt, studs: Stud[]): void {
 
 /** The ground of the dinosaurs, laid like the forest floor but in brighter shades. Beside its first part lie the city and the beach. */
 function jungleFloor(s: Sculpt, studs: Stud[], bare: readonly Bare[], covered: SceneryPlan['covered']): void {
-  const L = HEDGE_LINE, beside = L + 8, east = 29, south = DINO_LINE + 22, seam = (x0: number, x1: number, z0: number, z1: number) => s.put(new THREE.PlaneGeometry(x1 - x0, z1 - z0), c.jungleSeam, { at: [(x0 + x1) / 2, LAWN_HEIGHT - 0.012, (z0 + z1) / 2], rotate: UP });
+  // The sand goes on a little farther south than the city.
+  const L = HEDGE_LINE, beside = L + 8, sandy = L + 7 * PLATE, east = 29, south = DINO_LINE + 22, seam = (x0: number, x1: number, z0: number, z1: number) => s.put(new THREE.PlaneGeometry(x1 - x0, z1 - z0), c.jungleSeam, { at: [(x0 + x1) / 2, LAWN_HEIGHT - 0.012, (z0 + z1) / 2], rotate: UP });
   seam(-L, L, L, beside);
-  seam(-FAR, east, beside, south);
+  seam(-FAR, L, beside, south);
+  seam(L, east, sandy, south);
   const plate = new THREE.PlaneGeometry(PLATE - 0.025, PLATE - 0.025), shades = [c.jungleFloor, c.jungleFloorLight, c.jungleFloor, c.jungleFloorDark];
   const columns = Math.ceil(26 / PLATE), rows = Math.ceil((DINO_LINE - L + 9) / PLATE);
   for (let i = -columns; i < columns; i++) for (let j = 0; j < rows; j++) {
     const x = (i + 0.5) * PLATE, z = L + (j + 0.5) * PLATE, patch = Math.sin(i * 0.8 + j * 0.5 + 1) + Math.sin(j * 0.7 - i * 0.55) + Math.sin(i * 2.1 + j * 2.9) * 0.7;
-    if (Math.abs(x) + PLATE / 2 > L && z - PLATE / 2 < beside || x + PLATE / 2 > east) continue;
+    if (Math.abs(x) + PLATE / 2 > L && z - PLATE / 2 < (x > 0 ? sandy - 0.01 : beside) || x + PLATE / 2 > east) continue;
     const color = shades[Math.abs(i * 7 + j * 13 + i * j * 3) % shades.length]!;
     s.put(plate, color, { at: [x, LAWN_HEIGHT, z], rotate: UP });
     if (patch < 0.5 || Math.abs(x) > L) continue;
@@ -126,7 +128,7 @@ function planks(s: Sculpt): void {
     const [ax, az] = boardwalk[i - 1]!, [bx, bz] = boardwalk[i]!, length = Math.hypot(bx - ax, bz - az);
     for (; travelled < length; travelled += width, n++) {
       const t = travelled / length;
-      s.put(plank[n % 3]!, shades[(n * 5 + (n >> 2)) % 4]!, { at: [ax + (bx - ax) * t, LAWN_HEIGHT + 0.03, az + (bz - az) * t], rotate: [0, -Math.atan2(bz - az, bx - ax) + Math.sin(n * 2.3) * 0.02, 0] });
+      s.put(plank[n % 3]!, shades[(n * 5 + (n >> 2)) % 4]!, { at: [ax + (bx - ax) * t, LAWN_HEIGHT + 0.035 + (n % 2) * APART, az + (bz - az) * t], rotate: [0, -Math.atan2(bz - az, bx - ax) + Math.sin(n * 2.3) * 0.02, 0] });
     }
     travelled -= length;
   }
@@ -156,7 +158,8 @@ function trail(flat: Sculpt, corner: Corner): void {
     for (let i = 1; i < points.length; i++) {
       const [ax, az] = points[i - 1]!, [x, z] = points[i]!, a = Math.atan2(z - az, x - ax), n = i + t * 5, across = [-Math.sin(a), Math.cos(a)] as const;
       const s = corner(x, z), off = Math.sin(n * 2.4) * 0.55;
-      s.put(stones[n % 3]!, n % 2 ? c.sandLight : earth ? c.sandDark : c.stone, { at: [x + across[0] * off, LAWN_HEIGHT + 0.03, z + across[1] * off], rotate: [0, n * 1.3, 0] });
+      // Some lie partly on top of others. Each colour has a height of its own, or both would flicker there.
+      s.put(stones[n % 3]!, n % 2 ? c.sandLight : earth ? c.sandDark : c.stone, { at: [x + across[0] * off, LAWN_HEIGHT + 0.03 + (n % 2) * APART, z + across[1] * off], rotate: [0, n * 1.3, 0] });
       for (const side of [-1, 1]) {
         if ((n * 3 + side) % 5 > 2) continue;
         const d = TRAIL_HALF_WIDTH + 0.02 + (n % 3) * 0.05, px = x + across[0] * d * side, pz = z + across[1] * d * side;

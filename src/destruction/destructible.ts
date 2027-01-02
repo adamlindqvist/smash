@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { tuning } from '../config/tuning';
 import { clamp, damp } from '../core/math';
 import type { Emitter, HitSource } from '../core/events';
-import { addSolidBox, collision } from '../physics/world';
+import { addSolidBox, addSolidPrism, collision } from '../physics/world';
 import { castSimpleShadow } from '../render/geometry';
 import type { Materials } from '../render/materials';
 import type { ShadowCulling } from '../render/shadowCulling';
@@ -12,7 +12,7 @@ import type { FragmentPool } from './fragments';
 import type { LooseBricks } from './looseBricks';
 import type { RestingShadows } from './restingShadows';
 import type { Standing } from './standing';
-import type { DestructibleDef, LaunchDef, PartDef, Spot, StageDef } from './types';
+import type { DestructibleDef, LaunchDef, PartDef, Spot, StageDef, TerraceDef } from './types';
 
 const STEP = tuning.physics.step, PLAYER_ROOM = tuning.player.radius + 0.25;
 /** An object that was just hit cannot be hit again by flying pieces or the ball for this long. */
@@ -48,6 +48,24 @@ const random = (min: number, max: number) => min + Math.random() * (max - min);
 const backOut = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
 const outward = new THREE.Vector3(), velocity = new THREE.Vector3(), spin = new THREE.Vector3(), tilt = new THREE.Quaternion(), axis = new THREE.Vector3(), turn = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
+
+interface Point { x: number; y: number; z: number }
+/** Does the line from a to b pass through the terrace? Each of its sides cuts off what lies outside. */
+function crosses({ top, outline }: TerraceDef, a: Point, b: Point): boolean {
+  let from = 0, to = 1;
+  /** How far outside one of the sides the two ends are. */
+  const cut = (start: number, end: number) => {
+    if (start > 0 && end > 0) from = 2;
+    else if (start > 0) from = Math.max(from, start / (start - end));
+    else if (end > 0) to = Math.min(to, start / (start - end));
+  };
+  cut(a.y - top, b.y - top);
+  outline.forEach((p, i) => {
+    const q = outline[(i + 1) % outline.length]!, nx = q.z - p.z, nz = p.x - q.x;
+    cut((a.x - p.x) * nx + (a.z - p.z) * nz, (b.x - p.x) * nx + (b.z - p.z) * nz);
+  });
+  return from < to;
+}
 
 /** Things every object needs from the game around it. */
 export interface DestructionContext {
@@ -116,7 +134,8 @@ export class Destructible {
   private readonly parts: Part[];
   /** All attached parts in one, while it is damaged. */
   private joined: THREE.Mesh | null = null;
-  private readonly collider: RAPIER_NS.Collider;
+  /** One for each terrace, or a single one for everything else. */
+  private readonly colliders: readonly RAPIER_NS.Collider[];
   private readonly wobble = { tiltX: 0, tiltZ: 0, leanX: 0, leanZ: 0, leanToX: 0, leanToZ: 0, bounce: 0, time: 10 };
 
   constructor(private readonly context: DestructionContext, readonly def: DestructibleDef, private readonly spots: readonly Spot[]) {
@@ -144,14 +163,15 @@ export class Destructible {
     this.outline = { height: max.y, radius: Math.hypot(Math.max(max.x, -min.x), Math.max(max.z, -min.z)) };
     scene.add(this.root);
     this.spot = spots[0]!;
-    this.collider = addSolidBox(world, [0, 0, 0], [def.size.x, def.size.y, def.size.z], 0, def.fragile ? collision.fragile : collision.solid);
+    const group = def.fragile ? collision.fragile : collision.solid;
+    this.colliders = def.terraces?.map(({ outline, top }) => addSolidPrism(world, outline, top, group)) ?? [addSolidBox(world, [0, 0, 0], [def.size.x, def.size.y, def.size.z], 0, group)];
     this.restore(this.spot);
   }
 
   get canBeHit(): boolean { return this.state === 'whole' || this.state === 'damaged'; }
   get isFragile(): boolean { return this.def.fragile ?? false; }
   /** How tall it is now. */
-  get height(): number { return this.def.size.y - this.sunk.goal; }
+  get height(): number { return this.def.terraces ? Math.max(0, ...this.def.terraces.filter(this.stands).map((t) => t.top)) : this.def.size.y - this.sunk.goal; }
   /** How high its top is just now, while it is coming down. */
   get top(): number { return this.def.size.y - this.sunk.now; }
   get isWhole(): boolean { return this.state === 'whole'; }
@@ -166,10 +186,11 @@ export class Destructible {
 
   /** Does the straight line from `eye` to `target` pass through it? Used to see Buster behind houses. */
   blocksView(eye: THREE.Vector3, target: THREE.Vector3): boolean {
-    const { x, z, yaw } = this.spot, cos = Math.cos(yaw), sin = Math.sin(yaw), { size, crown = 0 } = this.def;
+    const { x, z, yaw } = this.spot, cos = Math.cos(yaw), sin = Math.sin(yaw), { size, terraces, crown = 0 } = this.def;
     const halfX = Math.max(size.x, crown) / 2, halfZ = Math.max(size.z, crown) / 2;
     const local = (p: THREE.Vector3) => ({ x: (p.x - x) * cos - (p.z - z) * sin, y: p.y, z: (p.x - x) * sin + (p.z - z) * cos });
     const a = local(target), b = local(eye), grow = 0.35;
+    if (terraces) return terraces.some((t) => this.stands(t) && crosses(t, a, b)); // he may be standing on it, in full view
     let from = 0, to = 1;
     for (const [start, end, low, high] of [
       [a.x, b.x, -halfX - grow, halfX + grow], [a.y, b.y, 0, size.y + grow], [a.z, b.z, -halfZ - grow, halfZ + grow],
@@ -206,7 +227,7 @@ export class Destructible {
       this.state = 'gone';
       this.timer = this.def.rebuildDelay * random(1, 1.25);
       this.timesDestroyed++;
-      this.collider.setEnabled(false);
+      this.setSolid(false);
     } else {
       this.state = 'damaged';
       this.join();
@@ -216,7 +237,7 @@ export class Destructible {
     });
     if (last) this.context.onSmashed?.(this, hit);
     if (!hit.remote) this.context.onHit?.(this, hit);
-    if (last && this.def.fountain) this.context.events.emit('fountain', { x: this.spot.x, y: groundHeight(this.spot.x, this.spot.z) + 0.15, z: this.spot.z, seconds: this.def.fountain, lava: this.def.lava });
+    if (last && this.def.fountain) this.context.events.emit('fountain', { x: this.spot.x, y: groundHeight(this.spot.x, this.spot.z) + 0.15, z: this.spot.z, seconds: this.def.fountain });
     return true;
   }
 
@@ -275,7 +296,7 @@ export class Destructible {
     this.state = this.stage === stages.length ? 'gone' : 'damaged';
     if (this.state === 'damaged') { this.join(); return; }
     this.timer = this.def.rebuildDelay;
-    this.collider.setEnabled(false);
+    this.setSolid(false);
   }
 
   /**
@@ -470,7 +491,7 @@ export class Destructible {
     this.collectParts();
     this.straighten();
     this.moveTo(spot);
-    this.collider.setEnabled(true); // solid from the start, so nobody walks into the gap
+    this.setSolid(true); // solid from the start, so nobody walks into the gap
     this.whole.visible = true;
     this.showParts();
     this.renderRebuild();
@@ -529,7 +550,7 @@ export class Destructible {
     this.stage = 0;
     this.sinceHit = Infinity;
     this.whole.visible = true;
-    this.collider.setEnabled(true);
+    this.setSolid(true);
     this.moveTo(spot);
     this.wobble.time = 0;
     this.render(0);
@@ -537,14 +558,28 @@ export class Destructible {
 
   /** As solid as what still stands. */
   private fitCollider(): void {
-    const { size, stages } = this.def, { spot, height } = this;
-    if (stages.some((s) => s.sink)) this.collider.setHalfExtents({ x: size.x / 2, y: height / 2, z: size.z / 2 });
-    this.collider.setTranslation({ x: spot.x, y: height / 2, z: spot.z });
+    const { size, stages, terraces } = this.def, { spot, height } = this;
+    if (terraces) {
+      for (const collider of this.colliders) collider.setTranslation({ x: spot.x, y: 0, z: spot.z });
+      this.setSolid(true);
+      return;
+    }
+    const [collider] = this.colliders as [RAPIER_NS.Collider];
+    if (stages.some((s) => s.sink)) collider.setHalfExtents({ x: size.x / 2, y: height / 2, z: size.z / 2 });
+    collider.setTranslation({ x: spot.x, y: height / 2, z: spot.z });
+  }
+
+  private readonly stands = ({ blows }: TerraceDef): boolean => this.stage < blows;
+
+  /** Terraces that have been knocked off are never solid. */
+  private setSolid(solid: boolean): void {
+    const { terraces } = this.def;
+    this.colliders.forEach((collider, i) => collider.setEnabled(solid && (!terraces || this.stands(terraces[i]!))));
   }
 
   private moveTo(spot: Spot): void {
     this.spot = spot;
     this.fitCollider();
-    this.collider.setRotation({ x: 0, y: Math.sin(spot.yaw / 2), z: 0, w: Math.cos(spot.yaw / 2) });
+    for (const collider of this.colliders) collider.setRotation({ x: 0, y: Math.sin(spot.yaw / 2), z: 0, w: Math.cos(spot.yaw / 2) });
   }
 }

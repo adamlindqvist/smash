@@ -27,6 +27,11 @@ export function createPhysicsWorld(): RAPIER.World {
   return world;
 }
 
+/** Immovable and upright, standing on the ground, with the given outline seen from above. */
+export function addSolidPrism(world: RAPIER.World, outline: readonly { x: number; z: number }[], height: number, group = collision.solid): RAPIER.Collider {
+  return world.createCollider(RAPIER.ColliderDesc.convexHull(new Float32Array(outline.flatMap(({ x, z }) => [x, 0, z, x, height, z])))!.setCollisionGroups(group));
+}
+
 /** Immovable box given by its centre and full size. */
 export function addSolidBox(
   world: RAPIER.World, [x, y, z]: readonly [number, number, number], [w, h, d]: readonly [number, number, number], yaw = 0, group = collision.solid,

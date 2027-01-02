@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { cameraOffset } from '../src/camera/cameraOffset';
+import { FollowCamera } from '../src/camera/followCamera';
 import { tuning } from '../src/config/tuning';
 import { volcanoTops } from '../src/destruction/defs/dino';
 import type { Destructible } from '../src/destruction/destructible';
@@ -12,6 +14,7 @@ import { isInside, viewLimits } from '../src/world/bounds';
 import { planDino } from '../src/world/dino';
 import { DINO_LINE, dinoOpening, groundHeight, HEDGE_LINE, LAWN_HEIGHT, longneck, trailDistance, trails } from '../src/world/layout';
 import { planWorld } from '../src/world/plan';
+import { createScenery } from '../src/world/scenery';
 import { materials, setUp, STEP } from './stage';
 
 const dino = planDino(), world = planWorld(), everything = world.objects, land = dino.objects.filter((o) => o.spots[0]!.z > HEDGE_LINE);
@@ -134,6 +137,123 @@ describe('the things there', () => {
     }
     expect(volcano!.state).toBe('gone');
   });
+
+  it('never have two colours at the same height on top of each other, which would flicker', () => {
+    const scenery = createScenery({ ...materials, plasticSwarm: materials.plastic, groundSwarm: materials.ground }, world.scenery).group, level: { corners: THREE.Vector3[]; color: number; what: string }[] = [], n = new THREE.Vector3();
+    const collect = (g: THREE.BufferGeometry, what: string, place = new THREE.Matrix4()) => {
+      const { position, color } = g.attributes as { position: THREE.BufferAttribute; color: THREE.BufferAttribute };
+      for (let i = 0; i < triangleCount(g) * 3; i += 3) {
+        const ids = [0, 1, 2].map((k) => g.index!.getX(i + k)), corners = ids.map((id) => new THREE.Vector3().fromBufferAttribute(position, id).applyMatrix4(place)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+        if (corners.every((p) => p.z > HEDGE_LINE && Math.abs(p.x) < 30 && Math.abs(p.y - corners[0].y) < 1e-4) && THREE.Triangle.getNormal(...corners, n).y > 0.99) level.push({ corners, what, color: new THREE.Color().fromBufferAttribute(color, ids[0]!).getHex() });
+      }
+    };
+    for (const o of scenery.children) if (o instanceof THREE.Mesh && !(o instanceof THREE.InstancedMesh) && o.material === materials.ground && o.geometry.attributes.color) collect(o.geometry, 'ground');
+    for (const { def, spots: [spot] } of land) collect(def.whole, def.kind, new THREE.Matrix4().makeRotationY(spot!.yaw).setPosition(spot!.x, LAWN_HEIGHT, spot!.z));
+    /** Do they lie beside each other, with one of the sides of the first in between? */
+    const beside = (a: THREE.Vector3[], b: THREE.Vector3[]) => a.some((p, i) => {
+      const q = a[(i + 1) % 3]!, l = Math.hypot(q.x - p.x, q.z - p.z) || 1, out = (r: THREE.Vector3) => ((r.x - p.x) * (p.z - q.z) + (r.z - p.z) * (q.x - p.x)) / l, side = Math.sign(out(a[(i + 2) % 3]!));
+      return b.every((r) => out(r) * side < 0.004);
+    });
+    const cells = new Map<string, typeof level>(), wrong = new Set<string>();
+    expect(level.length).toBeGreaterThan(5000);
+    for (const one of level) {
+      const { min, max } = new THREE.Box3().setFromPoints(one.corners);
+      for (let x = Math.floor(min.x); x <= max.x; x++) for (let z = Math.floor(min.z); z <= max.z; z++) {
+        const key = `${x},${z}`, cell = cells.get(key) ?? [];
+        for (const other of cell) if (other.color !== one.color && Math.abs(other.corners[0]!.y - one.corners[0]!.y) < 0.0015 && !beside(one.corners, other.corners) && !beside(other.corners, one.corners)) wrong.add(`${other.what} and ${one.what} near ${key}`);
+        cell.push(one);
+        cells.set(key, cell);
+      }
+    }
+    expect([...wrong]).toEqual([]);
+  });
+});
+
+describe('climbing the volcano', () => {
+  const { def } = land.find((o) => o.def.kind === 'volcano')!, [x, z] = [6, 28], top = volcanoTops[0]!;
+  const near = (angle: number) => {
+    const stage = setUp({ at: [x + Math.cos(angle) * 5.5, z + Math.sin(angle) * 5.5], things: [{ def, spots: [{ x, z, yaw: 0 }] }] });
+    /** Runs towards the top and jumps whenever he stands. */
+    const climb = () => {
+      for (let i = 0; i < 8 / STEP; i++) {
+        const { position: p, grounded } = stage.player;
+        if (grounded && p.y > top - 0.1 && Math.hypot(x - p.x, z - p.z) < 0.4) break;
+        stage.steer(x - p.x, z - p.z);
+        stage.input.jumpPressed = grounded && p.y < top - 0.1;
+        stage.run(STEP);
+      }
+      stage.input.move.x = stage.input.move.y = 0;
+      stage.input.jumpPressed = false;
+      stage.run(0.5);
+    };
+    return { ...stage, volcano: stage.objects[0]!, climb };
+  };
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])('he gets all the way up by jumping, from direction %i', (direction) => {
+    const { player, climb } = near((direction / 8) * Math.PI * 2);
+    climb();
+    expect(player.position.y).toBeCloseTo(top, 1);
+    expect(player.grounded).toBe(true);
+    expect(player.isRescued).toBe(false);
+  });
+
+  it('cannot be walked up, and he can stand still on every terrace', () => {
+    const { player, run, steer, input } = near(Math.PI / 2);
+    steer(0, -1);
+    run(1.5);
+    expect(player.position.y).toBeLessThan(0.1);
+    for (let terrace = 1; terrace <= 3; terrace++) {
+      steer(0, -1);
+      input.jumpPressed = true;
+      run(0.15);
+      run(0.6);
+      input.move.x = input.move.y = 0;
+      run(0.3);
+      const { x: atX, y, z: atZ } = player.position;
+      expect(y).toBeGreaterThan(0.5);
+      run(2);
+      expect(Math.hypot(player.position.x - atX, player.position.y - y, player.position.z - atZ)).toBeLessThan(0.02);
+    }
+  });
+
+  it('he comes down with the top when he knocks it off from up there', () => {
+    const { player, climb, volcano, run } = near(1);
+    climb();
+    for (const height of [...volcanoTops.slice(1), 0]) {
+      expect(volcano.hit({ x: player.position.x, z: player.position.z, dirX: 1, dirZ: 0, power: 1, source: 'fist', y: player.position.y })).toBe(true);
+      expect(volcano.height).toBeCloseTo(height);
+      run(1);
+      expect(player.position.y).toBeCloseTo(height, 1);
+      expect(player.isRescued).toBe(false);
+    }
+  });
+
+  it('only what stands in front of him hides him', () => {
+    const { volcano } = near(0), sees = (px: number, y: number, pz: number) => { const at = new THREE.Vector3(px, y, pz); return !volcano.blocksView(at.clone().add(cameraOffset), at); };
+    expect(sees(x, 0.25, z - 4.5)).toBe(false); // behind it
+    expect(sees(x, 0.25, z + 4.5)).toBe(true);
+    expect(sees(x, 0.66 + 0.25, z + 3.3)).toBe(true); // on the lowest terrace, on the near side
+    expect(sees(x, 0.66 + 0.25, z - 3.3)).toBe(false); // and on the far side
+    expect(sees(x, top + 0.25, z)).toBe(true);
+  });
+
+  it('all of him is in the picture when he stands on top', () => {
+    const view = new FollowCamera(), camera = new THREE.PerspectiveCamera(tuning.camera.fov, 1.44, tuning.camera.near, tuning.camera.far), still = { x: 0, z: 0 };
+    for (let i = 0; i < 120; i++) view.update({ x, y: top, z }, still, 1 / 60, top);
+    view.apply(camera, 1 / 60);
+    camera.updateMatrixWorld();
+    for (const y of [0, 3]) expect(Math.abs(new THREE.Vector3(x, top + y, z).project(camera).y), `${y} above his feet`).toBeLessThan(0.95);
+  });
+
+  it('nothing spouts from the ground when it is gone', () => {
+    const { volcano, events, run } = near(0);
+    let spouts = 0;
+    events.on('fountain', () => spouts++);
+    blow(volcano, 9);
+    run(1);
+    expect(volcano.state).toBe('gone');
+    expect(spouts).toBe(0);
+  });
 });
 
 describe('the hot springs', () => {
@@ -180,6 +300,23 @@ describe('the small dinosaurs', () => {
     const hidden = herd(), at = { x: home.x, z: home.z + 4 };
     hidden.live(6, at.x, at.z, []);
     expect(hidden.small.places.filter((k) => Math.hypot(k.x - at.x, k.z - at.z) < 2.6).length).toBeLessThan(2);
+  });
+
+  it('waddle evenly, also while they speed up and slow down', () => {
+    const { live, small } = herd(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), at = { x: -2, z: 30 };
+    live(60, at.x, at.z, []); // the longer it has gone on, the worse it used to be
+    let before: number | null = null, most = 0, largest = 0;
+    for (let i = 0; i < 300; i++) {
+      if (i % 100 < 60) at.z += 0.08;
+      live(1 / 60, at.x, at.z);
+      small.meshes[0]!.getMatrixAt(0, m);
+      const roll = e.setFromQuaternion(q.setFromRotationMatrix(m.extractRotation(m)), 'YXZ').z;
+      if (before !== null) largest = Math.max(largest, Math.abs(roll - before));
+      most = Math.max(most, Math.abs(roll));
+      before = roll;
+    }
+    expect(most).toBeGreaterThan(0.1);
+    expect(largest).toBeLessThan(0.06);
   });
 
   it('hatch from every egg that is smashed, follow whoever did it, and are gone when the egg is back', () => {

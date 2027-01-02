@@ -17,6 +17,9 @@ export function coarsely<T>(build: () => T): T {
 }
 const facets = (n: number, least: number) => (coarse ? Math.max(least, Math.round(n * 0.62)) : n);
 
+/** Level surfaces that overlap need at least this much between their heights. At the same height they flicker as soon as the camera moves. */
+export const APART = 0.005;
+
 /** Pieces smaller than this throw no shadow anybody would notice. */
 const TINY = 0.17;
 

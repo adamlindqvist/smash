@@ -30,6 +30,15 @@ export interface StageDef {
   sink?: number;
 }
 
+/** One step of something that can be climbed, solid all the way down to the ground. */
+export interface TerraceDef {
+  top: number;
+  /** Seen from above, around its middle; it has no dents. */
+  outline: readonly { x: number; z: number }[];
+  /** It is gone after this many. */
+  blows: number;
+}
+
 export type ObjectKind =
   | 'car' | 'house' | 'tree' | 'lamp' | 'hydrant' | 'fence' | 'bricks'
   | 'pine' | 'bush' | 'rock' | 'stump' | 'logs' | 'mushroom' | 'sign'
@@ -46,6 +55,8 @@ export interface DestructibleDef {
   glass?: { geometry: THREE.BufferGeometry; part: string };
   /** Solid footprint of the intact object: full size, centred on it. */
   size: { x: number; y: number; z: number };
+  /** What he can climb on, instead of one solid box as large as that. */
+  terraces?: readonly TerraceDef[];
   /** How wide it is higher up, if that is much more than its footprint: decides when it hides Buster from view. */
   crown?: number;
   /** Height where the fist lands. */
@@ -64,8 +75,6 @@ export interface DestructibleDef {
   toughness: number;
   /** Seconds that water shoots up from where it stood. */
   fountain?: number;
-  /** It is not water but lava. */
-  lava?: boolean;
   fragmentLifetime: number;
   /** From the last hit until it starts to come back. */
   rebuildDelay: number;

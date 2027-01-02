@@ -164,6 +164,9 @@ export const tuning = {
     verticalShare: 0.35,
     /** Above an ordinary jump it follows more closely, so that he stays in the picture on the trampoline. */
     highShare: 0.62,
+    /** When he stands on something taller than this, such as the volcano, it goes up this much more, or his head would be outside the picture. */
+    lofty: 3,
+    loftyShare: 0.8,
     lookAheadTime: 0.2,
     maxLookAhead: 1.2,
     lookAheadRate: 2.6,

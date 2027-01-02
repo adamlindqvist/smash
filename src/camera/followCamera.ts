@@ -5,7 +5,8 @@ import { viewLimits } from '../world/bounds';
 import { cameraOffset } from './cameraOffset';
 
 const f = tuning.follow, JUMP = tuning.player.jumpHeight + 0.2;
-const heightFor = (y: number) => f.height + Math.min(y, JUMP) * f.verticalShare + Math.max(0, y - JUMP) * f.highShare;
+/** `floor` is how high up the thing is that he stands on, or jumped from. */
+const heightFor = (y: number, floor = 0) => f.height + Math.min(y, JUMP) * f.verticalShare + Math.max(0, y - JUMP) * f.highShare + Math.max(0, Math.min(y, floor) - f.lofty) * f.loftyShare;
 
 /** Glides after Buster and looks a little ahead of him. Never turns. */
 export class FollowCamera {
@@ -39,7 +40,7 @@ export class FollowCamera {
     this.focus.z = target.z;
   }
 
-  update(target: { x: number; y: number; z: number }, velocity: { x: number; z: number }, dt: number): void {
+  update(target: { x: number; y: number; z: number }, velocity: { x: number; z: number }, dt: number, floor = 0): void {
     const length = Math.hypot(velocity.x, velocity.z), reach = clamp(length * f.lookAheadTime, 0, f.maxLookAhead);
     const k = length > 0.01 ? reach / length : 0;
     let wantX = velocity.x * k, wantZ = velocity.z * k;
@@ -55,7 +56,7 @@ export class FollowCamera {
     this.ahead.z = damp(this.ahead.z, wantZ, f.lookAheadRate, dt);
     const limits = viewLimits(target.x, target.z);
     this.focus.x = damp(this.focus.x, clamp(target.x + this.ahead.x, limits.minX, limits.maxX), f.positionRate, dt);
-    this.focus.y = damp(this.focus.y, heightFor(target.y), f.positionRate, dt);
+    this.focus.y = damp(this.focus.y, heightFor(target.y, floor), f.positionRate, dt);
     this.focus.z = damp(this.focus.z, clamp(target.z + this.ahead.z, limits.minZ, limits.maxZ), f.positionRate, dt);
   }
 

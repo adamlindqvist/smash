@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { palette as c } from '../../config/palette';
-import { block, cylinder, knob, lathe, lock, nub, roundedBox, sphere, type Sculpt, withShadow } from '../../render/geometry';
+import { APART, block, cylinder, knob, lathe, lock, nub, roundedBox, sphere, type Sculpt, withShadow } from '../../render/geometry';
 import { assemble, measured, type PartSpec } from '../assemble';
-import type { DestructibleDef, StageDef } from '../types';
+import type { DestructibleDef, StageDef, TerraceDef } from '../types';
 
 const TAU = Math.PI * 2, QUARTER = Math.PI / 2;
 const bead = (r: number) => withShadow(sphere(r, 6), null);
@@ -28,6 +28,12 @@ const STREAMS = [[2.05, 0, 0.95], [0.95, 3, 0.66], [3.25, 4, 0.58]] as const;
 /** How high its top is after every blow. */
 export const volcanoTops: readonly number[] = [7, 6, 4, 2].map((n) => n * STEP);
 
+/** What he climbs on: every terrace, seen from above, for as many blows as it takes to get down to it. */
+const climb = TIERS.flatMap(([from, to], tier) => Array.from({ length: to - from }, (_, k): TerraceDef => ({
+  top: (from + k + 1) * STEP, blows: TIERS.length - tier,
+  outline: Array.from({ length: 24 }, (_, n) => { const a = (n / 24) * TAU, r = reach(from + k) * swell(a) + 0.04; return { x: Math.cos(a) * r, z: Math.sin(a) * r }; }),
+})));
+
 /** Evenly spaced stones around one terrace. */
 function stones(i: number): { a: number; length: number }[] {
   const fine = 240, r = reach(i), point = (k: number) => { const a = (k / fine) * TAU; return [Math.cos(a) * swell(a) * r, Math.sin(a) * swell(a) * r] as const; };
@@ -46,8 +52,8 @@ export function createVolcanoDef(): DestructibleDef {
         const r = reach(i), y = STEP * (i + 0.5);
         stones(i).forEach(({ a, length }, k) => {
           if (!within(a, piece, pieces)) return;
-          const out = r * swell(a) - 0.36, turn = facing(a), color = BASALT[(k * 7 + i * 5) % 3]!;
-          s.put(block(length + 0.04, STEP - 0.02, 0.8, 0.07), color, { at: [Math.cos(a) * out, y, Math.sin(a) * out], rotate: [0, QUARTER - turn, 0] });
+          const out = r * swell(a) - 0.36, turn = facing(a), shade = (k * 7 + i * 5) % 3, color = BASALT[shade]!; // their inner ends overlap
+          s.put(block(length + 0.04, STEP - 0.02, 0.8, 0.07), color, { at: [Math.cos(a) * out, y - shade * APART, Math.sin(a) * out], rotate: [0, QUARTER - turn, 0] });
           if ((k + i) % 3 === 0) s.put(knob(0.14, 0.1, 0.03, 7), color, { at: [Math.cos(a) * (out + 0.16), y + STEP / 2 + 0.04, Math.sin(a) * (out + 0.16)] });
         });
         for (const [dir, last, width] of STREAMS) {
@@ -69,12 +75,11 @@ export function createVolcanoDef(): DestructibleDef {
   const tier = (n: number, up: number): StageDef => ({ release: parts.map((p) => p.name).filter((name) => name.startsWith(`tier${n}`) || name === `core${n}`), launch: { forward: 1, up, spread: 3.4, spin: 5 }, bricks: 4 });
   return {
     kind: 'volcano', whole: glow(model.whole), parts: model.parts.map((p) => ({ ...p, geometry: glow(p.geometry) })),
-    size: { x: 2 * FOOT - 0.2, y: TERRACES * STEP, z: 2 * FOOT - 0.2 },
+    size: { x: 2 * FOOT - 0.2, y: TERRACES * STEP, z: 2 * FOOT - 0.2 }, terraces: climb,
     hitHeight: 1,
     bits: [c.lava, c.basalt, c.lavaHot, c.basaltLight],
     stages: [tier(3, 9), tier(2, 8), tier(1, 7), { release: 'all', launch: { forward: 1.6, up: 7, spread: 3.6, spin: 5 }, bricks: 4 }],
     toughness: 11,
-    fountain: 3, lava: true,
     fragmentLifetime: 3.6, rebuildDelay: 9, rebuildTime: 1.7,
   };
 }
@@ -186,7 +191,7 @@ export function createNestDef(): DestructibleDef {
     ...assemble(Array.from({ length: pieces }, (_, i) => measured(`twigs${i}`, (s) => {
       for (let k = 0; k < 5; k++) {
         const n = i * 5 + k, a = ((i + (k % 3) / 3) / pieces) * TAU, r = 2.08 + Math.sin(n * 2.7) * 0.1;
-        s.group({ at: [Math.cos(a) * r, 0.14 + (k > 2 ? 0.22 : 0), Math.sin(a) * r], rotate: [0, QUARTER - a + Math.sin(n * 1.9) * 0.3, 0] }, () => s.put(twig, colors[n % 4]!, { rotate: [0, 0, QUARTER] }));
+        s.group({ at: [Math.cos(a) * r, 0.14 + (k > 2 ? 0.22 : 0) - (n % 4) * APART, Math.sin(a) * r], rotate: [0, QUARTER - a + Math.sin(n * 1.9) * 0.3, 0] }, () => s.put(twig, colors[n % 4]!, { rotate: [0, 0, QUARTER] }));
       }
     }))),
     size: { x: 4.3, y: 0.4, z: 4.3 },

@@ -37,7 +37,9 @@ interface Dino {
   coat: number; x: number; z: number; homeX: number; homeZ: number; goalX: number; goalZ: number;
   /** Came out of this egg, and is gone again when it is whole. */
   egg: Destructible | null; out: boolean; size: number; grown: number;
-  wait: number; fright: number; heading: number; pace: number; hop: number; hopSpeed: number; silence: number;
+  wait: number; fright: number; heading: number; pace: number;
+  /** How far into its waddle it is. Added up bit by bit: worked out from the time and the pace, it would leap to and fro whenever the pace changes. */
+  stride: number; hop: number; hopSpeed: number; silence: number;
 }
 interface Place { x: number; z: number }
 
@@ -60,7 +62,7 @@ export class Herd {
     this.nearby = objects.filter((o) => o.spot.z > HEDGE_LINE && !o.isFragile);
     const count = (coat: number) => this.dinos.filter((k) => k.coat === coat).length;
     const add = ({ x, z }: Place, coat: number, egg: Destructible | null, grown: number) => this.dinos.push({
-      coat, x, z, homeX: x, homeZ: z, goalX: x, goalZ: z, egg, out: !egg, size: egg ? 0 : 1, grown, wait: 1 + this.dinos.length * 0.7, fright: 0, heading: -0.4, pace: 0, hop: 0, hopSpeed: 0, silence: 0,
+      coat, x, z, homeX: x, homeZ: z, goalX: x, goalZ: z, egg, out: !egg, size: egg ? 0 : 1, grown, wait: 1 + this.dinos.length * 0.7, fright: 0, heading: -0.4, pace: 0, stride: this.dinos.length, hop: 0, hopSpeed: 0, silence: 0,
     });
     homes.forEach((home, i) => add(home, i % COATS.length, null, 0.78 + (i % 3) * 0.06));
     for (const egg of this.nearby) if (egg.def.kind === 'egg') add(egg.spot, Math.max(0, COATS.findIndex(([skin]) => egg.def.bits.includes(skin))), egg, 0.62);
@@ -90,11 +92,12 @@ export class Herd {
       if (!k.out && k.size < 0.01) return;
       const speed = this.think(k, i, people, dt);
       this.walk(k, speed, dt);
+      k.stride += (11 + k.pace) * dt;
       k.hopSpeed -= 22 * dt;
       k.hop = Math.max(0, k.hop + k.hopSpeed * dt);
       if (k.hop === 0) k.hopSpeed = Math.max(0, k.hopSpeed);
       if (Math.hypot(k.x - focus.x, k.z - focus.z) > IN_VIEW) return;
-      const mesh = this.meshes[k.coat]!, pace = Math.min(1, k.pace / 2.5), waddle = Math.sin(this.time * (11 + k.pace) + i) * pace, breath = Math.sin(this.time * 2.4 + i * 2) * 0.03, size = k.size * k.grown;
+      const mesh = this.meshes[k.coat]!, pace = Math.min(1, k.pace / 2.5), waddle = Math.sin(k.stride) * pace, breath = Math.sin(this.time * 2.4 + i * 2) * 0.03, size = k.size * k.grown;
       this.at.set(k.x, groundHeight(k.x, k.z) + 0.05 + k.hop + Math.abs(waddle) * 0.1, k.z);
       this.scale.set(size * (1 - breath), size * (1 + breath), size * (1 - breath));
       mesh.setMatrixAt(mesh.count++, this.m.compose(this.at, this.q.setFromEuler(this.e.set(0, k.heading, waddle * 0.16)), this.scale));

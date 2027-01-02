@@ -138,7 +138,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
     samples.add(mesh);
   }
   samples.add(...standing.meshes);
-  let freeze = 0, rescues = 0, wasRescued = false, size = 1;
+  let freeze = 0, rescues = 0, wasRescued = false, size = 1, floor = 0;
   camera.snap(player.position);
 
   /** In the sea every step, leap and landing splashes. */
@@ -308,7 +308,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       // The small dinosaurs run after everybody, but they do not give away who sits hidden.
       herd.update(played, view, coop.seek.isTucked ? places : [view, ...places]);
       longneck.update(played, view);
-      crater.update(played, view);
+      crater.update(played, view, [view, ...places]);
       fragments.render(clock.alpha);
       coins.render(played, view);
       piggy.render(played, view, ...places);
@@ -337,7 +337,8 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
 
       fx.update(dt, played > 0, fragments);
       // Whoever sits on top of him has to fit in the picture as well.
-      camera.update(coop.lifting.carries ? { ...view, y: view.y + 1.6 } : view, player.velocity, played);
+      if (player.grounded) floor = player.position.y;
+      camera.update(coop.lifting.carries ? { ...view, y: view.y + 1.6 } : view, player.velocity, played, floor);
       camera.apply(threeCamera, dt);
       seeThrough.update(threeCamera.position, chest.set(view.x, view.y + 1.1, view.z), feet.set(view.x, view.y + 0.25, view.z), dt);
       shadows.look(threeCamera);

@@ -53,6 +53,7 @@ export class FxSystem {
 
   private listen(events: Emitter): void {
     events.on('impact', ({ point: p, dirX, dirZ, final, source, kind, bits, radius }) => {
+      if (kind === 'volcano') this.quench(); // what it spouted from is no longer there
       const floor = surfaceHeight(p.x, p.z), own = source === 'fist' || source === 'slam' || source === 'ball', small = radius < 1.05 && !TALL.has(kind);
       if (source === 'fist') {
         this.mirrored = !this.mirrored;
@@ -183,6 +184,8 @@ export class FxSystem {
     for (const swarm of [this.bursts, this.rings, this.dust, this.debris, this.leaves, this.drops, this.glints]) swarm.update(dt);
     if (moving) this.trails.update(dt);
   }
+
+  private quench(): void { for (let i = this.fountains.length - 1; i >= 0; i--) if (this.fountains[i]!.lava) this.fountains.splice(i, 1); }
 
   stopFountains(): void { this.fountains.length = this.parties.length = 0; }
 

@@ -29,7 +29,8 @@ export class Crater {
     scene.add(this.mesh);
   }
 
-  update(dt: number, player: { x: number; z: number }): void {
+  /** `people` are all those who might be standing up there. */
+  update(dt: number, player: { x: number; z: number }, people: readonly { x: number; y: number; z: number }[]): void {
     const { volcano } = this;
     this.mesh.visible = false;
     if (!volcano) return;
@@ -39,7 +40,9 @@ export class Crater {
     if (far > 24) return;
     this.time += dt;
     if (volcano.isWhole && far < 14 && (this.next -= dt) < 0) { this.next = 9 + Math.random() * 6; this.erupt(0.7, ground + top, x, z); }
-    this.smoking += ((volcano.canBeHit ? 1 : 0) - this.smoking) * Math.min(1, dt * 2);
+    // Nobody could be seen in the middle of the smoke, so whoever stands on top keeps it in.
+    const plugged = people.some((p) => p.y > ground + top - 0.5 && Math.hypot(p.x - x, p.z - z) < 2);
+    this.smoking += ((volcano.canBeHit && !plugged ? 1 : 0) - this.smoking) * Math.min(1, dt * 2);
     if (this.smoking < 0.02) return;
     this.mesh.visible = true;
     for (let i = 0; i < PUFFS; i++) {
