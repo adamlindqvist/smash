@@ -99,7 +99,7 @@ export const tuning = {
     hintEvery: 8,
   },
   /** Run onto it and he flies. Heights in units; an ordinary jump is 1.6. */
-  trampoline: { radius: 1.05, height: 3.5, slamHeight: 4.7, dwell: 0.1, dip: 0.2, fading: 0.72 },
+  trampoline: { radius: 1.05, height: 3.5, slamHeight: 4.7, /** So many times higher from a hot spring. */ geyser: 1.5, dwell: 0.1, dip: 0.2, fading: 0.72 },
   ball: {
     radius: 0.8,
     punchSpeed: 13,

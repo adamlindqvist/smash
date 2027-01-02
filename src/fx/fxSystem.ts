@@ -12,7 +12,7 @@ import { Rings } from './rings';
 import { Trails } from './trails';
 
 /** What sheds leaves, and what is tall enough for a big effect although it stands on a small foot. */
-const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush', 'palm']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp', 'palm', 'parasol', 'signal']), BUILDINGS: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['house', 'tower', 'shop', 'frame']);
+const LEAFY: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'bush', 'palm', 'jungle', 'fern']), TALL: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['tree', 'pine', 'lamp', 'palm', 'parasol', 'signal', 'jungle', 'gate', 'pillar']), BUILDINGS: ReadonlySet<ObjectKind> = new Set<ObjectKind>(['house', 'tower', 'shop', 'frame', 'volcano', 'cave']);
 
 /** What flies off somebody who was found. Not his own colours: nothing of him breaks. */
 const CONFETTI = [c.coin, c.white, c.coinLight, c.blue, c.carRed], SHARDS = [c.pig, c.pig, c.pigDark, c.coin];
@@ -30,7 +30,7 @@ export class FxSystem {
   private readonly drops: Drops;
   private readonly glints: Glints;
   private readonly trails: Trails;
-  private readonly fountains: { x: number; y: number; z: number; left: number; owed: number }[] = [];
+  private readonly fountains: { x: number; y: number; z: number; left: number; owed: number; lava: boolean }[] = [];
   /** Those who were just found: confetti and stars shoot out of them while they fly. */
   private readonly parties: { who: Vec3Like; floor: number; age: number; pops: number }[] = [];
   private mirrored = false;
@@ -135,9 +135,10 @@ export class FxSystem {
       this.rings.show(x, floor + 0.05, z, size * 2.6, 0.45);
       for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; this.dust.puff(x + Math.cos(a) * size, floor, z + Math.sin(a) * size, 0.3, Math.cos(a) * 5, Math.sin(a) * 5, 3); }
     });
-    events.on('fountain', ({ x, y, z, seconds }) => {
-      this.fountains.push({ x, y, z, left: seconds, owed: 0 });
-      this.drops.splash(24, x, y, z);
+    events.on('call', ({ x, y, z, big }) => { if (big) this.glints.sparkle(x, y, z, 9); });
+    events.on('fountain', ({ x, y, z, seconds, lava = false }) => {
+      this.fountains.push({ x, y, z, left: seconds, owed: 0, lava });
+      if (!lava) this.drops.splash(seconds > 0.5 ? 24 : 8, x, y, z);
     });
   }
 
@@ -165,7 +166,7 @@ export class FxSystem {
       f.owed += dt * DROPS_PER_SECOND;
       // Sputters out towards the end instead of stopping dead.
       const strength = Math.min(1, 0.35 + f.left * 0.8);
-      for (; f.owed >= 1; f.owed--) this.drops.spout(f.x, f.y, f.z, strength);
+      for (; f.owed >= 1; f.owed--) this.drops.spout(f.x, f.y, f.z, strength, f.lava);
       if (f.left <= 0) this.fountains.splice(i, 1);
     }
     for (let i = this.parties.length - 1; i >= 0; i--) {

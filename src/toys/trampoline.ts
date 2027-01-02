@@ -8,7 +8,7 @@ import { Spring } from '../core/spring';
 import type { InputState } from '../input/inputState';
 import { collision, RAPIER } from '../physics/world';
 import type { Attack } from '../player/smash';
-import { castSimpleShadow, cylinder, knob, roundedBox, Sculpt } from '../render/geometry';
+import { block, castSimpleShadow, cylinder, knob, roundedBox, Sculpt } from '../render/geometry';
 import type { Materials } from '../render/materials';
 import { groundHeight } from '../world/layout';
 
@@ -40,7 +40,21 @@ function mat(): THREE.BufferGeometry {
     .put(new THREE.ShapeGeometry(arrow), c.white, { at: [0, 0.052, 0], quaternion: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, tuning.camera.yaw)) }).build();
 }
 
-interface Pad { x: number; z: number; mat: THREE.Mesh; spring: Spring; rest: number; nextWave: number }
+/** A hot spring: the same thing, as nature would have made it. */
+function rocks(): THREE.BufferGeometry {
+  const s = new Sculpt(), count = 11, r = t.radius + 0.2, colors = [c.rock, c.rockLight, c.rockDark];
+  for (let i = 0; i < count; i++) { const a = (i / count) * Math.PI * 2, h = 0.34 + ((i * 7) % 4) * 0.07; s.put(block(0.5, h, 0.72, 0.11), colors[(i * 5) % 3]!, { at: [Math.cos(a) * r, h / 2, Math.sin(a) * r], rotate: [0, -a + Math.sin(i * 3) * 0.15, 0] }); }
+  return s.build();
+}
+function pool(): THREE.BufferGeometry {
+  const s = new Sculpt().put(cylinder(t.radius + 0.04, 0.08, 0.02, 22), c.lagoon);
+  for (const [r, color] of [[0.72, c.water], [0.34, c.white]] as const) s.put(new THREE.CircleGeometry(r, 18), color, { at: [0, 0.05 - r * 0.01, 0], rotate: [-Math.PI / 2, 0, 0] });
+  return s.build();
+}
+
+/** Where one is, and whether it is a hot spring, which throws him much higher. */
+export interface PadPlace { x: number; z: number; geyser?: boolean }
+interface Pad extends PadPlace { mat: THREE.Mesh; spring: Spring; rest: number; nextWave: number }
 
 /**
  * Trampolines: run onto one and off he flies, no button needed. Standing still he bounces lower and lower
@@ -56,10 +70,10 @@ export class Trampolines {
   private energy = 1;
   private afterSlam = false;
 
-  constructor(scene: THREE.Scene, world: RAPIER_NS.World, materials: Materials, private readonly events: Emitter, places: readonly { x: number; z: number }[]) {
-    const frameShape = frame(), matShape = mat();
-    this.pads = places.map(({ x, z }, i) => {
-      const root = new THREE.Group(), edge = new THREE.Mesh(frameShape, materials.plastic), cloth = new THREE.Mesh(matShape, materials.plastic), y = groundHeight(x, z);
+  constructor(scene: THREE.Scene, world: RAPIER_NS.World, materials: Materials, private readonly events: Emitter, places: readonly PadPlace[]) {
+    const wooden = [frame(), mat()] as const, natural = [rocks(), pool()] as const;
+    this.pads = places.map(({ x, z, geyser }, i) => {
+      const [frameShape, matShape] = geyser ? natural : wooden, root = new THREE.Group(), edge = new THREE.Mesh(frameShape, materials.plastic), cloth = new THREE.Mesh(matShape, materials.plastic), y = groundHeight(x, z);
       castSimpleShadow(edge).receiveShadow = cloth.receiveShadow = true;
       root.position.set(x, y, z);
       root.add(edge, cloth);
@@ -68,7 +82,7 @@ export class Trampolines {
       // Loose pieces and the ball bounce on it as well. Buster is handled below and never collides with it.
       world.createCollider(RAPIER.ColliderDesc.cylinder(TOP / 2, t.radius + 0.3).setTranslation(x, y + TOP / 2, z)
         .setRestitution(1.05).setRestitutionCombineRule(RAPIER.CoefficientCombineRule.Max).setCollisionGroups(collision.terrain));
-      return { x, z, mat: cloth, spring: new Spring(260, 9), rest: 0, nextWave: 1 + i };
+      return { x, z, geyser, mat: cloth, spring: new Spring(260, 9), rest: 0, nextWave: 1 + i };
     });
   }
 
@@ -90,20 +104,27 @@ export class Trampolines {
     if (this.energy < 0.2) { pad.rest = -0.05; return; } // come to rest
     if (this.dwell < t.dwell && !input.jumpPressed) return;
     input.jumpPressed = false;
-    const height = this.afterSlam ? t.slamHeight : t.height * this.energy;
+    const height = (this.afterSlam ? t.slamHeight : t.height * this.energy) * (pad.geyser ? t.geyser : 1);
     this.energy *= t.fading;
     pad.rest = 0;
-    pad.spring.velocity = 5;
+    this.release(pad);
     this.on = null;
     this.dwell = 0;
     player.launch(speedFor(height));
-    this.events.emit('bounce', { x: pad.x, y: TOP, z: pad.z, strength: height / t.slamHeight });
+    this.events.emit('bounce', { x: pad.x, y: TOP, z: pad.z, strength: Math.min(1, height / t.slamHeight) });
   }
+
+  private release(pad: Pad): void {
+    pad.spring.velocity = 5;
+    if (pad.geyser) this.spout(pad, 1);
+  }
+
+  private spout({ x, z }: Pad, seconds: number): void { this.events.emit('fountain', { x, y: groundHeight(x, z) + TOP, z, seconds }); }
 
   /** Somebody else took off from the one at (x, z). */
   spring(x: number, z: number): void {
     const pad = this.pads.find((p) => Math.hypot(p.x - x, p.z - z) < t.radius);
-    if (pad) pad.spring.velocity = 5;
+    if (pad) this.release(pad);
   }
 
   /** How much higher than the ground he should be drawn: up on the mat, and down with it when it gives. */
@@ -121,7 +142,10 @@ export class Trampolines {
     for (const pad of this.pads) {
       // Now and then an unused one quivers, to say: try me.
       const near = Math.hypot(player.x - pad.x, player.z - pad.z) < 11;
-      if (near && (pad.nextWave -= dt) < 0) { pad.nextWave = 3.2; if (pad !== this.on) pad.spring.velocity += 1.6; }
+      if (near && (pad.nextWave -= dt) < 0) {
+        pad.nextWave = pad.geyser ? 5.2 : 3.2;
+        if (pad !== this.on) { pad.spring.velocity += 1.6; if (pad.geyser) this.spout(pad, 0.3); }
+      }
       const dip = clamp(pad.spring.update(pad.rest, dt), -0.24, 0.24);
       pad.mat.position.y = TOP + dip;
     }

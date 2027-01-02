@@ -24,7 +24,7 @@ const TINY = 0.17;
  * Gives a shape a much simpler stand-in for drawing its shadow, or `null` for none. Shadows only show an
  * outline, so bevels and studs are wasted on them. Stand-ins are a touch smaller, to stay inside the real thing.
  */
-function withShadow(geometry: THREE.BufferGeometry, stand: THREE.BufferGeometry | null): THREE.BufferGeometry {
+export function withShadow(geometry: THREE.BufferGeometry, stand: THREE.BufferGeometry | null): THREE.BufferGeometry {
   geometry.userData = { shadow: stand };
   return geometry;
 }

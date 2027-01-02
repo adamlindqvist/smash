@@ -34,7 +34,8 @@ export type ObjectKind =
   | 'car' | 'house' | 'tree' | 'lamp' | 'hydrant' | 'fence' | 'bricks'
   | 'pine' | 'bush' | 'rock' | 'stump' | 'logs' | 'mushroom' | 'sign'
   | 'lighthouse' | 'kiosk' | 'palm' | 'parasol' | 'chair' | 'castle' | 'bucket' | 'boat'
-  | 'tower' | 'shop' | 'bus' | 'signal' | 'bin' | 'crane' | 'frame' | 'pipes' | 'cone' | 'barrier';
+  | 'tower' | 'shop' | 'bus' | 'signal' | 'bin' | 'crane' | 'frame' | 'pipes' | 'cone' | 'barrier'
+  | 'volcano' | 'skeleton' | 'skull' | 'egg' | 'nest' | 'pillar' | 'gate' | 'cave' | 'hollow' | 'jungle' | 'fern';
 
 /** Everything the destruction system needs to know about a kind of object. New kinds are data, not code. */
 export interface DestructibleDef {
@@ -63,6 +64,8 @@ export interface DestructibleDef {
   toughness: number;
   /** Seconds that water shoots up from where it stood. */
   fountain?: number;
+  /** It is not water but lava. */
+  lava?: boolean;
   fragmentLifetime: number;
   /** From the last hit until it starts to come back. */
   rebuildDelay: number;

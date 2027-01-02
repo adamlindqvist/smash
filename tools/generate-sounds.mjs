@@ -242,6 +242,25 @@ const sounds = {
     for (const [at, hz, gain, length] of [[0.12, 523, 0.7, 0.25], [0.26, 659, 0.75, 0.25], [0.4, 784, 0.8, 0.25], [0.56, 1047, 1, 1.1], [0.56, 784, 0.5, 1.1], [0.56, 1319, 0.45, 1.1]]) chime(out, at, hz, gain, length);
     return [out, 0.6];
   },
+  /** A small dinosaur: two quick, curious peeps. */
+  chirp() {
+    const out = silence(0.36);
+    for (const [at, hz, length] of [[0, 520, 0.12], [0.16, 640, 0.18]]) {
+      const peep = voice(length, (u) => hz * (0.9 + 0.5 * Math.sin(Math.PI * u ** 0.8)), [[900, 1], [1900, 0.6], [3100, 0.2]], 0.05);
+      add(out, at, length, (t) => peep[Math.round(t * RATE)] ?? 0);
+    }
+    return [out, 0.55];
+  },
+  /** The big dinosaur: deep, long and friendly. */
+  bellow() { return [voice(1.1, (u) => 92 + 46 * Math.sin(Math.PI * u ** 0.6) + 3 * Math.sin(u * 60), [[300, 1], [620, 0.7], [1500, 0.15]], 0.05), 0.7]; },
+  /** The volcano clears its throat. */
+  rumble() {
+    const out = silence(1.5), earth = lowNoise(190), spit = band((u) => 700 + 500 * Math.sin(u * 30), 0.9);
+    thump(out, 0, 95, 30, 0.9, 1);
+    add(out, 0, 1.5, (t, u) => earth() * 5 * Math.sin(Math.PI * u ** 0.45) * (0.75 + 0.25 * Math.sin(t * 38)));
+    add(out, 0.08, 1.1, (t, u) => spit(u) * 0.35 * (1 - u) ** 1.6 * Math.min(1, t * 12));
+    return [out, 0.9];
+  },
 };
 
 function wav(samples, peak) {

@@ -13,7 +13,7 @@ type Town = ReturnType<Group['town']>;
 /** Somewhere with nothing to smash for a long way around. */
 function openSpot(t: Town, room = 5): { x: number; z: number } {
   const toys = [...plan.toys.balls, ...plan.toys.trampolines];
-  for (let x = -20; x <= 20; x += 0.5) for (let z = -20; z <= 20; z += 0.5) {
+  for (let x = -20; x <= 20; x += 0.5) for (let z = -20; z <= 0; z += 0.5) {
     if (!isInside(x, z, room) || Math.abs(x) > HEDGE_LINE - room || toys.some((o) => Math.hypot(o.x - x, o.z - z) < room + 1)) continue;
     if (t.objects.every((o) => o.places.every((s) => o.nearestPoint(x, z, s).distance > room))) return { x, z };
   }

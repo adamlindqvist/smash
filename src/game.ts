@@ -40,6 +40,9 @@ import { ShadowCulling } from './render/shadowCulling';
 import { Ball } from './toys/ball';
 import { LooseCoins } from './toys/coins';
 import { Crabs } from './toys/crabs';
+import { Crater } from './toys/crater';
+import { Herd } from './toys/herd';
+import { Longneck } from './toys/longneck';
 import { PiggyBank } from './toys/piggyBank';
 import { Trampolines } from './toys/trampoline';
 import { addGroundColliders } from './world/bounds';
@@ -118,7 +121,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
   // Chosen in the menu. One that comes out of the piggy bank is put on here as well, but not until everybody has seen it.
   const stopSavings = useSavings.subscribe(({ hats, worn }, before) => { if (worn !== before.worn && hats === before.hats) headwear.change(worn); });
   piggy.onOpened = (hat, at) => { coop.opened(hat, at); if (hat) headwear.receive(hat, at); };
-  const crabs = new Crabs(scene, materials, events, objects, toys.crabs);
+  const crabs = new Crabs(scene, materials, events, objects, toys.crabs), herd = new Herd(scene, materials, events, objects, toys.dinos ?? [], toys.trampolines), longneck = new Longneck(scene, world, materials, events), crater = new Crater(scene, materials, events, objects);
   const coins = new LooseCoins(scene, materials, events, objects, toys.trampolines);
   context.onSmashed = (object, hit) => coins.drop(object, hit);
   const fx = new FxSystem(scene, materials, events), seeThrough = new SeeThrough(objects, materials), shadows = new ShadowCulling();
@@ -302,6 +305,10 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       for (const ball of balls) ball.render(clock.alpha, played);
       const company = coop.friends, places = company.map((f) => f.position);
       crabs.update(played, view, places);
+      // The small dinosaurs run after everybody, but they do not give away who sits hidden.
+      herd.update(played, view, coop.seek.isTucked ? places : [view, ...places]);
+      longneck.update(played, view);
+      crater.update(played, view);
       fragments.render(clock.alpha);
       coins.render(played, view);
       piggy.render(played, view, ...places);
@@ -343,7 +350,7 @@ export function createGame(scene: THREE.Scene, materials: Materials, input: Inpu
       coins.warm(visible);
       piggy.warm(visible);
       headwear.warm(visible);
-      for (const mesh of [crabs.mesh, ...trampolines.meshes, ...balls.map((b) => b.mesh)]) { mesh.visible = true; mesh.frustumCulled = !visible; }
+      for (const mesh of [crabs.mesh, crater.mesh, ...herd.meshes, ...longneck.meshes, ...trampolines.meshes, ...balls.map((b) => b.mesh)]) { mesh.visible = true; mesh.frustumCulled = !visible; }
       for (const mesh of standing.meshes) mesh.frustumCulled = !visible;
       if (visible) scene.add(samples); else samples.removeFromParent();
       // One broken object of every kind uploads all the parts; they share their shapes with the others.

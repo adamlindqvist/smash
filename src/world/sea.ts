@@ -9,7 +9,7 @@ const SWELL = 0.022, SWELL_RATE = 0.9;
 
 /** A net that follows the shoreline: closely spaced near the sand, wide open towards the horizon. */
 function surface(): THREE.BufferGeometry {
-  const out = [-1.6, 0, 1.5, 4, 9, 20, 48], rows = 56, north = -80, south = 40, position: number[] = [], normal: number[] = [], shore: number[] = [], index: number[] = [];
+  const out = [-1.6, 0, 1.5, 4, 9, 20, 48], rows = 72, north = -80, south = 72, position: number[] = [], normal: number[] = [], shore: number[] = [], index: number[] = [];
   for (let r = 0; r <= rows; r++) for (const d of out) {
     const z = north + ((south - north) * r) / rows;
     position.push(shoreline(z) + d, 0, z);
