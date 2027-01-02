@@ -1,0 +1,48 @@
+name: Browser tests
+
+# Beside the deploy, not in front of it: a red run here does not stop the game from being published.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only the newest push of a branch is worth the time.
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  play:
+    name: ${{ matrix.spec }}
+    # A Mac, since it draws with Metal like the iPad does. The machines with Linux have no graphics card.
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: [budget, coop, hats, menu, smash, touch]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            relay/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: relay
+      - run: npm run build
+      # One at a time, so that they do not slow each other down. The long ones need more than the usual 45 seconds.
+      - run: npx playwright test ${{ matrix.spec }}.spec.ts --workers 1 --timeout 300000
+        env:
+          FULL: 1
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: ${{ matrix.spec }}
+          path: test-results
+          if-no-files-found: ignore
