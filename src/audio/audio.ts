@@ -16,6 +16,7 @@ const catalogue = {
   clack: { volume: 0.28, gap: 60 }, rebuild: { volume: 0.4, gap: 300 },
   coin: { volume: 0.42, gap: 70 },
   giggle: { volume: 0.6, gap: 250 }, oink: { volume: 0.5, gap: 200 }, fanfare: { volume: 0.6, gap: 500 },
+  chirp: { volume: 0.45, gap: 220 }, bellow: { volume: 0.6, gap: 600 }, rumble: { volume: 0.7, gap: 500 },
   voiceHa: { volume: 0.5, gap: 900 }, voiceHuh: { volume: 0.5, gap: 900 }, voiceWoo: { volume: 0.5, gap: 1500 },
 } as const;
 type SoundName = keyof typeof catalogue;
@@ -32,6 +33,9 @@ const material: Record<ObjectKind, { hit: SoundName; broken: SoundName; pitch?: 
   boat: { hit: 'wood', broken: 'crash', pitch: 1.05 }, tower: { hit: 'crumble', broken: 'crumble', pitch: 0.85 },
   shop: { hit: 'crash', broken: 'crumble', pitch: 1.05 }, bus: { hit: 'hit', broken: 'crash', pitch: 0.85 }, signal: { hit: 'clang', broken: 'clang', pitch: 1.1 }, bin: { hit: 'clang', broken: 'clang', pitch: 1.35 },
   crane: { hit: 'clang', broken: 'crash', pitch: 0.8 }, frame: { hit: 'crumble', broken: 'crumble', pitch: 0.95 }, pipes: { hit: 'hit', broken: 'crumble', pitch: 1.2 },
+  volcano: { hit: 'crumble', broken: 'crumble', pitch: 0.8 }, skeleton: { hit: 'clack', broken: 'sticks', pitch: 0.8 }, skull: { hit: 'clack', broken: 'crash', pitch: 1.1 },
+  egg: { hit: 'clack', broken: 'crash', pitch: 1.35 }, nest: { hit: 'sticks', broken: 'sticks', pitch: 1.15 }, pillar: { hit: 'hit', broken: 'crumble', pitch: 1.25 }, gate: { hit: 'crash', broken: 'crumble', pitch: 1.1 },
+  cave: { hit: 'hit', broken: 'crumble', pitch: 0.95 }, hollow: { hit: 'wood', broken: 'wood', pitch: 0.7 }, jungle: { hit: 'wood', broken: 'wood', pitch: 0.9, leaves: true }, fern: { hit: 'leaves', broken: 'leaves', pitch: 1.1 },
   cone: { hit: 'clack', broken: 'clack', pitch: 0.9 }, barrier: { hit: 'sticks', broken: 'sticks', pitch: 0.95 },
 };
 
@@ -93,7 +97,12 @@ export function attachAudio(events: Emitter, listener: Vec3Like): () => void {
   events.on('found', (at) => { const loud = at.remote ? Math.max(0.5, near(at)) : 1; play('boing', loud * 0.8, 1.25); play('giggle', loud, 1.1); });
   events.on('round', ({ over }) => { play(over ? 'rebuild' : 'boing', 0.9); speak(1, 1, 'voiceWoo'); });
   events.on('slam', (at) => { play('boom', own(at)); speak(0.4, own(at), 'voiceWoo'); });
-  events.on('fountain', (at) => play('water', near(at)));
+  events.on('fountain', ({ lava, seconds, ...at }) => {
+    if (lava) play('rumble', near(at) * Math.min(1, 0.4 + seconds * 0.4));
+    else if (seconds > 2) play('water', near(at));
+    else play('splash', near(at) * (seconds > 0.5 ? 1 : 0.4), 0.8); // a hot spring
+  });
+  events.on('call', ({ big, ...at }) => play(big ? 'bellow' : 'chirp', near(at), big ? 1 : 0.9 + Math.random() * 0.35));
   events.on('land', ({ speed, ...at }) => play('land', own(at) * clamp(speed / 12, 0.3, 1)));
   events.on('step', (at) => play('step', own(at)));
   events.on('lift', (at) => { play('heave', own(at)); speak(0.8, own(at), 'voiceWoo', 'voiceHa'); });

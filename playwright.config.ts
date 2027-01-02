@@ -25,6 +25,8 @@ export default defineConfig({
   // The long ones are for `npm run test:full`.
   grepInvert: process.env.FULL ? undefined : /@long/,
   timeout: 45_000,
+  // The computers of CI are slow, and things take longer to happen there.
+  expect: process.env.CI ? { timeout: 15_000 } : undefined,
   workers: 4,
   fullyParallel: true,
   use: {

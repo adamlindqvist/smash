@@ -156,12 +156,12 @@ export class Drops extends Swarm {
   }
 
   /** Straight up and out, like a fountain. */
-  spout(x: number, y: number, z: number, strength: number): void {
+  spout(x: number, y: number, z: number, strength: number, lava = false): void {
     const a = random(0, Math.PI * 2), out = random(0.3, 1.7);
     this.add({
-      life: random(0.85, 1.1), size: random(0.07, 0.15), x, y, z, vx: Math.cos(a) * out, vy: random(8.5, 10.5) * strength, vz: Math.sin(a) * out,
-      rx: 0, ry: 0, spin: 0, floor: y - 0.1,
-    }, Math.random() < 0.3 ? c.white : c.water);
+      life: random(0.85, 1.1), size: random(0.07, 0.15) * (lava ? 1.7 : 1), x, y, z, vx: Math.cos(a) * out, vy: random(8.5, 10.5) * strength, vz: Math.sin(a) * out,
+      rx: 0, ry: 0, spin: 0, floor: lava ? 0.2 : y - 0.1,
+    }, Math.random() < 0.3 ? (lava ? c.lavaHot : c.white) : lava ? c.lava : c.water);
   }
 
   splash(count: number, x: number, y: number, z: number, power = 1): void {

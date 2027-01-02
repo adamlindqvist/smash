@@ -63,9 +63,8 @@ test('stands still while the menu is open, and runs on when it is closed', async
   await page.waitForTimeout(150); // the touch controls are back, and measure the screen first
   const before = await at();
   await page.keyboard.down('KeyS');
-  await page.waitForTimeout(400);
+  await expect.poll(async () => (await at()).z - before.z).toBeGreaterThan(0.5);
   await page.keyboard.up('KeyS');
-  expect((await at()).z - before.z).toBeGreaterThan(0.5);
 });
 
 for (const [width, height] of [[1180, 820], [1024, 768], [812, 375]] as const) test(`fits on a screen of ${width} by ${height}`, async ({ page }) => {

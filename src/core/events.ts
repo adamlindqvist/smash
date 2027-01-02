@@ -35,8 +35,10 @@ export interface GameEvents {
   hat: Whose & Vec3Like & { what: 'rise' | 'shine' | 'land' | 'swap' | 'off'; who: Vec3Like };
   /** Both fists into the ground. */
   slam: Whose & Vec3Like;
-  /** Water shoots up here for a while. */
-  fountain: Vec3Like & { seconds: number };
+  /** Water, or lava, shoots up here for a while. */
+  fountain: Vec3Like & { seconds: number; lava?: boolean };
+  /** A dinosaur says something: one of the small ones, or the big one. */
+  call: Vec3Like & { big: boolean };
   jump: Whose & Vec3Like;
   land: Whose & Vec3Like & { speed: number };
   step: Whose & Vec3Like;

@@ -251,7 +251,7 @@ describe('the roofs of the shops', () => {
 
   it('have their trampolines in the world itself, not only in the plan of the city', () => {
     expect(world.toys.trampolines).toEqual(expect.arrayContaining(city.toys.trampolines));
-    expect(world.toys.trampolines.length).toBe(5);
+    expect(world.toys.trampolines.filter((t) => !t.geyser).length).toBe(5);
     expect(world.toys.balls.length).toBe(2);
   });
 

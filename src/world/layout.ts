@@ -1,6 +1,6 @@
 import { clamp } from '../core/math';
 
-/** The town is 35 x 35 units, with a forest as wide and almost as deep to the north, a beach to the east and a city as large to the west. +x is east, +z is south, towards the camera. */
+/** The town is 35 x 35 units, with a forest as wide and almost as deep to the north, a beach to the east, a city as large to the west and the land of the dinosaurs to the south. +x is east, +z is south, towards the camera. */
 export const HALF_SIZE = 17.5;
 /** Hedges stand on this line. */
 export const HEDGE_LINE = 17;
@@ -12,6 +12,10 @@ export const opening = { x: -4.1, halfWidth: 1.9 };
 export const beachOpening = { z: 10.5, halfWidth: 1.9 };
 /** The western end of the city. It begins at the town's western hedge. */
 export const CITY_LINE = -52;
+/** The southern end of the land of the dinosaurs. It begins at the town's southern hedge. */
+export const DINO_LINE = 49;
+/** The gap in that hedge, where the trail from the road goes through. */
+export const dinoOpening = { x: -5, halfWidth: 1.9 };
 export const LAWN_HEIGHT = 0.14;
 export const KERB_WIDTH = 0.4;
 
@@ -63,7 +67,13 @@ export const trails: readonly (readonly Point[])[] = [
   curve([[-1.6, -24], [4.5, -24.4], [10, -27], [11.6, -32.5], [9, -38], [3.4, -41.4], [-3.4, -42], [-9.4, -39.2], [-11.6, -33.4], [-8.4, -27]], true),
   // From the corner of the road out to the beach.
   curve([[9.75, 9.0], [12.2, 10.2], [15, 10.5], [17.4, 10.5]], false),
+  // From the southern side of the road to the land of the dinosaurs, around the volcano, and a way from the nest to the cave.
+  curve([[-5, 10.95], [-5, 14], [-5, 17], [-5, 21], [-4.2, 25], [-1.4, 29.4], [0.2, 33.6]], false),
+  curve([[0.2, 33.6], [5, 35.2], [10.6, 34], [13.4, 29.6], [13.2, 24], [9.6, 20.2], [3.6, 20], [-0.6, 23.4], [-1.4, 29.4]], false),
+  curve([[0.2, 33.6], [-2.4, 37.6], [-5.6, 40.6], [-10, 42.2]], false),
 ];
+/** From this one on they are of trodden earth instead of sand. */
+export const FIRST_EARTH_TRAIL = 3;
 
 /** How far out he can wade before the row of buoys. */
 export const BUOY_LINE = 37;
@@ -75,6 +85,9 @@ export const shoreline = (z: number) => 32 + 0.8 * Math.sin(z * 0.34) + 0.5 * Ma
 export const seaDistance = (x: number, z: number) => x - shoreline(z);
 export const isBeach = (x: number, z: number) => x > HEDGE_LINE && z >= -HEDGE_LINE;
 export const isCity = (x: number, z: number) => x < -HEDGE_LINE && z >= -HEDGE_LINE;
+export const isDino = (x: number, z: number) => z > HEDGE_LINE && Math.abs(x) <= HEDGE_LINE;
+/** Where the big dinosaur with the long neck stands, and how much room it takes. */
+export const longneck = { x: 13.1, z: 44.4, halfX: 1.75, halfZ: 1.1 };
 export const isSea = (x: number, z: number) => isBeach(x, z) && seaDistance(x, z) > 0;
 
 /** A walk of planks across the sand, past the ice cream and up to the lighthouse. */

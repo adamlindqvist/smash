@@ -19,7 +19,7 @@ test('runs, jumps and smashes with three fingers at once', async ({ page }) => {
   const thumb: [number, number, number] = [0, 380, 500], smash: [number, number, number] = [1, layout.smash.x, layout.smash.y];
   await touch('touchStart', [0, 280, 500]);
   await touch('touchMove', thumb);
-  await page.waitForTimeout(250);
+  await expect.poll(async () => (await state(page)).focus.x - before.focus.x).toBeGreaterThan(0.5);
   await touch('touchStart', thumb, smash);
   await touch('touchStart', thumb, smash, [2, layout.jump.x, layout.jump.y]);
   await expect.poll(async () => (await state(page)).focus.y, { intervals: [30] }).toBeGreaterThan(0.5);

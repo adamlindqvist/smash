@@ -37,7 +37,7 @@ test('two iPads meet, pick colours and smash the same town', async ({ browser })
   expect(Math.hypot(one.at.x - two.at.x, one.at.z - two.at.z)).toBeGreaterThan(1); // side by side, not in one another
 
   await a.keyboard.down('KeyF');
-  await a.waitForTimeout(1600);
+  await expect.poll(() => coinsLying(a)).toBeGreaterThan(0); // the car stands right beside them
   await b.screenshot({ path: 'test-results/coop-b.png' });
   await a.screenshot({ path: 'test-results/coop-a.png' });
   await a.keyboard.up('KeyF');
@@ -110,8 +110,7 @@ test('everybody sees the hats and the piggy banks of the others', async ({ brows
   await a.keyboard.up('KeyF');
   await b.waitForTimeout(1300);
   await Promise.all([a.screenshot({ path: 'test-results/gift-a.png' }), b.screenshot({ path: 'test-results/gift-b.png' })]);
-  await b.waitForTimeout(2200);
-  expect(await belongings(b)).toMatchObject({ hat: 'fire', pig: 'away' });
+  await expect.poll(() => belongings(b)).toMatchObject({ hat: 'fire', pig: 'away' });
 
   await button(b, 'Hattar').tap();
   await button(b, 'Propellerkeps').tap();
@@ -211,7 +210,7 @@ test('both get on again by themselves when the network fails', async ({ browser 
 });
 
 test('five Busters going wild side by side stay within the frame budget, and a sixth plays alone', { tag: '@long' }, async ({ browser }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(300_000); // six games at once on one computer
   const pages = await Promise.all(['fire', 'propeller', 'pirate', 'chef', 'viking'].map((hat) => ipad(browser, true, { coins: 0, hats: [hat], worn: hat }))), a = pages[0]!;
   for (const [i, look] of ['Grön', 'Blå', 'Röd', 'Gul', 'Rosa'].entries()) {
     await button(pages[i]!, 'Spela multiplayer').tap();

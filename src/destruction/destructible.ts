@@ -216,7 +216,7 @@ export class Destructible {
     });
     if (last) this.context.onSmashed?.(this, hit);
     if (!hit.remote) this.context.onHit?.(this, hit);
-    if (last && this.def.fountain) this.context.events.emit('fountain', { x: this.spot.x, y: groundHeight(this.spot.x, this.spot.z) + 0.15, z: this.spot.z, seconds: this.def.fountain });
+    if (last && this.def.fountain) this.context.events.emit('fountain', { x: this.spot.x, y: groundHeight(this.spot.x, this.spot.z) + 0.15, z: this.spot.z, seconds: this.def.fountain, lava: this.def.lava });
     return true;
   }
 

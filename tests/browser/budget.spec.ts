@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { budget } from '../../src/config/quality';
+import { tuning } from '../../src/config/tuning';
 import { playLocal, ready } from './start';
 
 const focus = (page: Page) => page.evaluate(() => ({ ...window.__smash!.focus }));
@@ -13,7 +14,7 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => { expect(problems).toEqual([]); });
 
 // He can start anywhere, but the bot seldom finds its way through a gap in a hedge by itself.
-for (const [place, x, z] of [['town', -4.2, -7.4], ['forest', -1.6, -24], ['beach', 24, 4], ['city', -27, 0.6], ['building site', -47.5, 11.2]] as const) test(`stays within the frame budget during five minutes of wild play in the ${place}`, { tag: '@long' }, async ({ page }) => {
+for (const [place, x, z] of [['town', -4.2, -7.4], ['forest', -1.6, -24], ['beach', 24, 4], ['city', -27, 0.6], ['building site', -47.5, 11.2], ['land of the dinosaurs', -0.4, 34.2]] as const) test(`stays within the frame budget during five minutes of wild play in the ${place}`, { tag: '@long' }, async ({ page }) => {
   await page.goto('/?test');
   await ready(page);
   await page.evaluate(() => { window.__paused = true; });
@@ -44,7 +45,7 @@ test('prepares nothing in the middle of the game, where it would be felt as a je
     const count = () => [window.__smash!.programs, window.__smash!.textures] as const, frame = () => new Promise(requestAnimationFrame);
     await frame();
     const before = count();
-    for (const [x, z] of [[-4.2, -7.4], [-1.6, -24], [24, 4], [0, 14], [-27, 0.6], [-26, 14], [-47.5, 11.2]] as const) {
+    for (const [x, z] of [[-4.2, -7.4], [-1.6, -24], [24, 4], [0, 14], [-27, 0.6], [-26, 14], [-47.5, 11.2], [-0.4, 34.2]] as const) {
       window.__place!(x, z);
       for (let i = 0; i < 25; i++) { window.__fastForward!(0.2, true); await frame(); }
     }
@@ -58,7 +59,8 @@ test('draws every other refresh at 30 frames per second, and plays just as fast'
   const play = async (query: string) => {
     await page.goto(`/?test&quality=low${query}`);
     await ready(page);
-    await page.clock.pauseAt(Date.now() + 600_000); // from here on the screen of a fast device, however slow this computer is
+    // Counted from the clock of the page, which the first time around has put ahead of the real one.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 600_000); // from here on the screen of a fast device, however slow this computer is
     const look = () => page.evaluate(() => ({ frames: window.__smash!.frames, z: window.__smash!.focus.z }));
     const before = await look();
     await page.evaluate(() => { window.__smash!.input!.move.y = -1; });
@@ -72,7 +74,7 @@ test('draws every other refresh at 30 frames per second, and plays just as fast'
   expect(full.frames).toBeGreaterThan(55);
   expect(half.frames / full.frames).toBeCloseTo(0.5, 1);
   expect(full.distance).toBeGreaterThan(1);
-  expect(Math.abs(half.distance - full.distance)).toBeLessThan(0.3);
+  expect(Math.abs(half.distance - full.distance)).toBeLessThan(tuning.player.maxSpeed * (2 / 30)); // the last of the slower frames may still be on its way, at either end
 });
 
 test('runs, jumps and resets with the keyboard', async ({ page }) => {
@@ -81,8 +83,7 @@ test('runs, jumps and resets with the keyboard', async ({ page }) => {
   expect(await page.evaluate(() => window.__smash!.softShadows)).toBe(true); // the startup check must not misfire
 
   await page.keyboard.down('KeyS');
-  await page.waitForTimeout(400);
-  expect((await focus(page)).z - start.z).toBeGreaterThan(1);
+  await expect.poll(async () => (await focus(page)).z - start.z).toBeGreaterThan(1);
   await page.keyboard.press('Space');
   await expect.poll(async () => (await focus(page)).y, { intervals: [30] }).toBeGreaterThan(1);
   await page.keyboard.up('KeyS');

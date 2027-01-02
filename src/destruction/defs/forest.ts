@@ -239,10 +239,10 @@ export function createMushroomDef(cap: number): DestructibleDef {
 }
 
 /** Where the signs point, seen on the screen. */
-const ARROWS = { right: { at: [0, 0.78], turn: 0, scale: 1 }, left: { at: [0, 0.78], turn: Math.PI, scale: 1 }, down: { at: [0, 0.62], turn: -Math.PI / 2, scale: 0.8 } } as const;
+const ARROWS = { right: { at: [0, 0.78], turn: 0, scale: 1 }, left: { at: [0, 0.78], turn: Math.PI, scale: 1 }, down: { at: [0, 0.62], turn: -Math.PI / 2, scale: 0.8 }, up: { at: [0, 0.62], turn: Math.PI / 2, scale: 0.8 } } as const;
 
 /** Shows the way, with a picture for those who cannot read. */
-export function createSignDef(to: 'forest' | 'town' | 'beach' | 'city', arrowTo: keyof typeof ARROWS): DestructibleDef {
+export function createSignDef(to: 'forest' | 'town' | 'beach' | 'city' | 'dino', arrowTo: keyof typeof ARROWS): DestructibleDef {
   const arrow = new THREE.Shape([[-0.5, -0.16], [0.28, -0.16], [0.28, -0.3], [0.62, 0], [0.28, 0.3], [0.28, 0.16], [-0.5, 0.16]].map(([x, y]) => new THREE.Vector2(x, y)));
   const triangle = (w: number, h: number) => extrude(new THREE.Shape([new THREE.Vector2(-w / 2, 0), new THREE.Vector2(w / 2, 0), new THREE.Vector2(0, h)]), 0.06, 0.012, 1);
   const front = 0.15, { at: [arrowX, arrowY], turn, scale } = ARROWS[arrowTo];
@@ -267,6 +267,12 @@ export function createSignDef(to: 'forest' | 'town' | 'beach' | 'city', arrowTo:
             s.put(roundedBox(w, h, 0.06, 0.01), color, { at: [x, 1.23 + h / 2, front + 0.06] });
             for (let y = 0.1; y < h - 0.06; y += 0.14) for (const k of [-1, 1]) s.put(new THREE.PlaneGeometry(0.055, 0.07), c.headlight, { at: [x + k * w * 0.22, 1.23 + y, front + 0.093] });
           }
+        } else if (to === 'dino') {
+          // One with a long neck.
+          const z = front + 0.07, part = (w: number, h: number, x: number, y: number, tilt = 0) => s.put(roundedBox(w, h, 0.06, 0.05), c.leafDark, { at: [x, y, z], rotate: [0, 0, tilt] });
+          part(0.46, 0.27, -0.02, 1.47); part(0.13, 0.46, 0.22, 1.68, -0.25); part(0.25, 0.15, 0.33, 1.9); part(0.34, 0.1, -0.3, 1.43, 0.35);
+          for (const x of [-0.17, 0.13]) part(0.12, 0.24, x, 1.31);
+          s.put(sphere(0.035, 6), c.white, { at: [0.34, 1.92, z + 0.035] });
         } else {
           s.put(roundedBox(0.52, 0.36, 0.06, 0.01), c.yellow, { at: [0, 1.45, front + 0.06] }).put(roundedBox(0.15, 0.24, 0.06, 0.01), c.carRed, { at: [0, 1.39, front + 0.08] });
           s.put(triangle(0.74, 0.34), c.carRed, { at: [0, 1.62, front + 0.07] });

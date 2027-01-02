@@ -4,6 +4,9 @@ import { area, isInside } from '../world/bounds';
 
 const { yaw } = tuning.camera;
 
+/** He never sets out for anything farther away, so that he plays just as much in each place when the world grows. */
+const REACH = 25;
+
 /** Plays like an excited child: runs all over the place, jumps a lot and leans on the smash button. */
 export class Bot {
   private goal = { x: 0, z: 0, left: 0 };
@@ -20,7 +23,7 @@ export class Bot {
       do {
         goal.x = area.minX + this.random() * (area.maxX - area.minX);
         goal.z = area.minZ + this.random() * (area.maxZ - area.minZ);
-      } while (!isInside(goal.x, goal.z));
+      } while (!isInside(goal.x, goal.z) || Math.hypot(goal.x - at.x, goal.z - at.z) > REACH);
       goal.left = 1 + this.random() * 4;
     }
     const dx = (goal.x - at.x) / (distance || 1), dz = (goal.z - at.z) / (distance || 1);

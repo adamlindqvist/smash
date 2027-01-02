@@ -230,8 +230,8 @@ export class LooseCoins {
 
   /** Can Buster stand there, with `extra` room around him, also when everything has been rebuilt, and without having to cross a hedge from `near`? */
   hasRoom(x: number, z: number, near: { x: number; z: number }, extra = 0): boolean {
-    if (!isInside(x, z, ROOM + extra) || isBeach(x, z) !== isBeach(near.x, near.z) || isCity(x, z) !== isCity(near.x, near.z) || z < -HEDGE_LINE !== near.z < -HEDGE_LINE) return false;
-    if (Math.abs(z + HEDGE_LINE) < HEDGE_ROOM + extra || Math.abs(Math.abs(x) - HEDGE_LINE) < HEDGE_ROOM + extra) return false;
+    if (!isInside(x, z, ROOM + extra) || isBeach(x, z) !== isBeach(near.x, near.z) || isCity(x, z) !== isCity(near.x, near.z) || z < -HEDGE_LINE !== near.z < -HEDGE_LINE || z > HEDGE_LINE !== near.z > HEDGE_LINE) return false;
+    if (Math.abs(Math.abs(z) - HEDGE_LINE) < HEDGE_ROOM + extra || Math.abs(Math.abs(x) - HEDGE_LINE) < HEDGE_ROOM + extra) return false;
     if (this.pads.some((p) => Math.hypot(p.x - x, p.z - z) < PAD_ROOM + extra)) return false;
     return this.solid.every((o) => o.places.every((s) => Math.hypot(s.x - x, s.z - z) > o.radius + ROOM + extra || o.nearestPoint(x, z, s).distance > ROOM + extra));
   }
