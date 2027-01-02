@@ -326,7 +326,7 @@ export function createScenery(materials: Materials, plan: SceneryPlan): Scenery 
   for (const s of [...corners, ...quarters]) add(s, false);
   for (const side of sides) add(side, true);
   // Small chunks leave out more of what is out of view. Large ones are for devices where every draw call costs more than the studs in it.
-  const field = new StudField(studs, materials.groundSwarm, 5 * PLATE, 'detailed', 'simple'), plainField = new StudField(studs, materials.groundSwarm, 10 * PLATE, 'simple', 'plain'), fields = [field, plainField];
+  const field = new StudField(studs, materials.groundSwarm, 5 * PLATE, ['detailed', 'simple', 'plain']), plainField = new StudField(studs, materials.groundSwarm, 10 * PLATE, ['simple', 'plain']), fields = [field, plainField];
   plainField.group.visible = false;
   group.add(field.group, plainField.group, ...woods(materials), ...createSkyline(materials));
   group.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });

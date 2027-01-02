@@ -3,8 +3,8 @@ import { lathe } from '../render/geometry';
 import { dropUnseen } from '../render/unseen';
 
 export const STUD_SPACING = 0.34;
-/** Chunks farther from the camera than this use the simple stud; the difference cannot be seen there. */
-const DETAIL_DISTANCE = 11.5;
+/** Chunks farther from the camera than each of these use the next, simpler stud; the difference cannot be seen there. */
+const DISTANCES = [11.5, 17];
 
 export type Shape = 'detailed' | 'simple' | 'plain';
 
@@ -36,15 +36,15 @@ export interface Stud { x: number; y: number; z: number; color: number }
 export class StudField {
   readonly group = new THREE.Group();
   private warming = false;
-  private readonly chunks: { centre: THREE.Vector3; near: THREE.InstancedMesh; far: THREE.InstancedMesh }[] = [];
+  private readonly chunks: { centre: THREE.Vector3; meshes: readonly THREE.InstancedMesh[] }[] = [];
 
-  constructor(studs: readonly Stud[], material: THREE.Material, chunkSize: number, nearShape: Shape, farShape: Shape) {
+  constructor(studs: readonly Stud[], material: THREE.Material, chunkSize: number, shapes: readonly Shape[]) {
     const cells = new Map<string, Stud[]>();
     for (const stud of studs) {
       const key = `${Math.floor(stud.x / chunkSize)},${Math.floor(stud.z / chunkSize)}`, list = cells.get(key);
       if (list) list.push(stud); else cells.set(key, [stud]);
     }
-    const nearStud = studGeometry(nearShape), farStud = studGeometry(farShape), m = new THREE.Matrix4(), color = new THREE.Color();
+    const geometries = shapes.map(studGeometry), m = new THREE.Matrix4(), color = new THREE.Color();
     for (const list of cells.values()) {
       const make = (geometry: THREE.BufferGeometry) => {
         const mesh = new THREE.InstancedMesh(geometry, material, list.length);
@@ -57,22 +57,24 @@ export class StudField {
         this.group.add(mesh);
         return mesh;
       };
-      const near = make(nearStud), far = make(farStud);
-      this.chunks.push({ centre: near.boundingSphere!.center, near, far });
+      const meshes = geometries.map(make);
+      this.chunks.push({ centre: meshes[0]!.boundingSphere!.center, meshes });
     }
   }
 
-  /** Both versions of every chunk, until `update` chooses again. */
+  /** All versions of every chunk, until `update` chooses again. */
   warm(visible: boolean): void {
     this.warming = visible;
-    if (visible) for (const { near, far } of this.chunks) near.visible = far.visible = true;
+    if (visible) for (const { meshes } of this.chunks) for (const mesh of meshes) mesh.visible = true;
   }
 
   update(camera: THREE.Vector3): void {
     if (this.warming) return;
-    for (const { centre, near, far } of this.chunks) {
-      near.visible = centre.distanceToSquared(camera) < DETAIL_DISTANCE ** 2;
-      far.visible = !near.visible;
+    for (const { centre, meshes } of this.chunks) {
+      const distance = centre.distanceTo(camera);
+      let step = 0;
+      while (step < meshes.length - 1 && distance >= DISTANCES[step]!) step++;
+      meshes.forEach((mesh, i) => { mesh.visible = i === step; });
     }
   }
 }
